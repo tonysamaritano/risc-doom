@@ -6,6 +6,9 @@
 //
 //===----------------------------------------------------------------------===//
 
+def rd32i_ret_glue : SDNode<"RD32IISD::RET_GLUE", SDTNone,
+                           [SDNPHasChain, SDNPOptInGlue, SDNPVariadic]>;
+
 class RD32IImmAsmOperand<string name> : AsmOperandClass {
   let Name = name;
   let RenderMethod = "addImmOperands";
@@ -97,7 +100,11 @@ class RD32IRegALU<bits<7> upper, bits<3> op, string mnemonic>
   let Inst{11-7} = rd;
 }
 
-def ADD  : RD32IRegALU<0, 0, "add">;
+def ADD : RD32IRegALU<0, 0, "add"> {
+  let isCommutable = 1;
+  let Pattern = [(set GPR:$rd, (add GPR:$rs1, GPR:$rs2))];
+}
+
 def SUB  : RD32IRegALU<0, 1, "sub">;
 def AND  : RD32IRegALU<0, 2, "and">;
 def OR   : RD32IRegALU<0, 3, "or">;
@@ -203,6 +210,16 @@ let isBranch = 1, isTerminator = 1, isBarrier = 1 in {
   def JALR : RD32IImmALU<8, 0, "jalr"> {
     let isIndirectBranch = 1;
   }
+}
+
+def PseudoRET : RD32IInst<(outs), (ins), ""> {
+  let isCodeGenOnly = 1;
+  let isPseudo = 1;
+  let isReturn = 1;
+  let isTerminator = 1;
+  let isBarrier = 1;
+  let Uses = [R1];
+  let Pattern = [(rd32i_ret_glue)];
 }
 
 class RD32ICSR<bits<3> op, dag outs, dag ins, string asmstr>

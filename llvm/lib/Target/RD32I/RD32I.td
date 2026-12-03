@@ -8,6 +8,7 @@
 
 include "llvm/Target/Target.td"
 include "RD32IRegisterInfo.td"
+include "RD32ICallingConv.td"
 include "RD32IInstrInfo.td"
 
 defm : RemapAllTargetPseudoPointerOperands<GPR>;

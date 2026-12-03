@@ -23,6 +23,3 @@ LLVMInitializeRD32ITargetInfo() {
   RegisterTarget<Triple::rd32i> X(getTheRD32ITarget(), "rd32i",
                                   "RISC-DOOM 32-bit base ISA", "RD32I");
 }
-
-// RD32I currently registers only MC components.
-extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeRD32ITarget() {}
