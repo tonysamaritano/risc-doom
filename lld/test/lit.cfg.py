@@ -94,6 +94,7 @@ llvm_config.feature_config(
                 "Mips": "mips",
                 "MSP430": "msp430",
                 "PowerPC": "ppc",
+                "RD32I": "rd32i",
                 "RISCV": "riscv",
                 "Sparc": "sparc",
                 "SystemZ": "systemz",
