@@ -354,6 +354,7 @@ void ScalarEnumerationTraits<ELFYAML::ELF_EM>::enumeration(
   ECase(EM_AMDGPU);
   ECase(EM_RISCV);
   ECase(EM_LANAI);
+  ECase(EM_RD32I);
   ECase(EM_BPF);
   ECase(EM_VE);
   ECase(EM_CSKY);
@@ -892,6 +893,9 @@ void ScalarEnumerationTraits<ELFYAML::ELF_REL>::enumeration(
     break;
   case ELF::EM_LANAI:
 #include "llvm/BinaryFormat/ELFRelocs/Lanai.def"
+    break;
+  case ELF::EM_RD32I:
+#include "llvm/BinaryFormat/ELFRelocs/RD32I.def"
     break;
   case ELF::EM_AMDGPU:
 #include "llvm/BinaryFormat/ELFRelocs/AMDGPU.def"

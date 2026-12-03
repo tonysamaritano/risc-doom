@@ -108,6 +108,8 @@ StringRef Triple::getArchTypeName(ArchType Kind) {
     return "powerpcle";
   case r600:
     return "r600";
+  case rd32i:
+    return "rd32i";
   case renderscript32:
     return "renderscript32";
   case renderscript64:
@@ -344,6 +346,8 @@ StringRef Triple::getArchTypePrefix(ArchType Kind) {
     return "amdgcn";
   case r600:
     return "r600";
+  case rd32i:
+    return "rd32i";
 
   case bpfel:
   case bpfeb:
@@ -526,6 +530,7 @@ Triple::ArchType Triple::getArchTypeForLLVMName(StringRef Name) {
       .Case("amdgpu", amdgpu)
       .Case("amdgcn", amdgpu) // Legacy name
       .Case("r600", r600)
+      .Case("rd32i", rd32i)
       .Case("riscv32", riscv32)
       .Case("riscv64", riscv64)
       .Case("riscv32be", riscv32be)
@@ -680,6 +685,7 @@ Triple::ArchType Triple::parseArch(StringRef ArchName) {
           .StartsWith("amdgpu", Triple::amdgpu)
           .Case("amdgcn", Triple::amdgpu)
           .Case("r600", Triple::r600)
+          .Case("rd32i", Triple::rd32i)
           .Case("riscv32", Triple::riscv32)
           .Case("riscv64", Triple::riscv64)
           .Case("riscv32be", Triple::riscv32be)
@@ -1032,6 +1038,7 @@ static Triple::ObjectFormatType getDefaultFormat(const Triple &T) {
   case Triple::ppc64le:
   case Triple::ppcle:
   case Triple::r600:
+  case Triple::rd32i:
   case Triple::renderscript32:
   case Triple::renderscript64:
   case Triple::riscv32:
@@ -1801,6 +1808,7 @@ unsigned Triple::getArchPointerBitWidth(llvm::Triple::ArchType Arch) {
   case llvm::Triple::ppc:
   case llvm::Triple::ppcle:
   case llvm::Triple::r600:
+  case llvm::Triple::rd32i:
   case llvm::Triple::renderscript32:
   case llvm::Triple::riscv32:
   case llvm::Triple::riscv32be:
@@ -1912,6 +1920,7 @@ Triple Triple::get32BitArchVariant() const {
   case Triple::ppc:
   case Triple::ppcle:
   case Triple::r600:
+  case Triple::rd32i:
   case Triple::renderscript32:
   case Triple::riscv32:
   case Triple::riscv32be:
@@ -2007,6 +2016,7 @@ Triple Triple::get64BitArchVariant() const {
   case Triple::m68k:
   case Triple::msp430:
   case Triple::r600:
+  case Triple::rd32i:
   case Triple::shave:
   case Triple::sparcel:
   case Triple::tce:
@@ -2135,6 +2145,7 @@ Triple Triple::getBigEndianArchVariant() const {
   case Triple::nvptx64:
   case Triple::nvptx:
   case Triple::r600:
+  case Triple::rd32i:
   case Triple::renderscript32:
   case Triple::renderscript64:
   case Triple::shave:
@@ -2277,6 +2288,7 @@ bool Triple::isLittleEndian() const {
   case Triple::ppcle:
   case Triple::ppc64le:
   case Triple::r600:
+  case Triple::rd32i:
   case Triple::renderscript32:
   case Triple::renderscript64:
   case Triple::riscv32:

@@ -605,6 +605,8 @@ std::string Triple::computeDataLayout(StringRef ABIName) const {
   case Triple::riscv32be:
   case Triple::riscv64be:
     return computeRISCVDataLayout(*this, ABIName);
+  case Triple::rd32i:
+    return "e-m:e-p:32:32-n32-S128";
   case Triple::sparc:
   case Triple::sparcv9:
   case Triple::sparcel:

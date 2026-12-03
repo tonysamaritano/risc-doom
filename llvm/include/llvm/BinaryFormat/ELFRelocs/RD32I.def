@@ -1,0 +1,10 @@
+
+#ifndef ELF_RELOC
+#error "ELF_RELOC must be defined"
+#endif
+
+ELF_RELOC(R_RD32I_NONE,       0)
+ELF_RELOC(R_RD32I_32,         1)
+ELF_RELOC(R_RD32I_BRANCH,     2)
+ELF_RELOC(R_RD32I_JAL,        3)
+ELF_RELOC(R_RD32I_32_PCREL,    4)

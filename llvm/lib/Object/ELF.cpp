@@ -111,6 +111,13 @@ StringRef llvm::object::getELFRelocationTypeName(uint32_t Machine,
       break;
     }
     break;
+  case ELF::EM_RD32I:
+    switch (Type) {
+#include "llvm/BinaryFormat/ELFRelocs/RD32I.def"
+    default:
+      break;
+    }
+    break;
   case ELF::EM_RISCV:
     switch (Type) {
 #include "llvm/BinaryFormat/ELFRelocs/RISCV.def"

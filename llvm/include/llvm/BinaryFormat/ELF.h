@@ -325,6 +325,7 @@ enum {
   EM_VE = 251,            // NEC SX-Aurora VE
   EM_CSKY = 252,          // C-SKY 32-bit processor
   EM_LOONGARCH = 258,     // LoongArch
+  EM_RD32I = 0xd032,      // RISC-DOOM (private assignment)
 };
 
 // Object file classes.
@@ -705,6 +706,11 @@ enum {
 // ELF Relocation type for Lanai.
 enum {
 #include "ELFRelocs/Lanai.def"
+};
+
+// ELF relocation types for RISC-DOOM.
+enum {
+#include "ELFRelocs/RD32I.def"
 };
 
 // RISCV Specific e_flags

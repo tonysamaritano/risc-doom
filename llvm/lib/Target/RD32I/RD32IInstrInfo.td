@@ -1,0 +1,247 @@
+//===-- RD32IInstrInfo.td - RISC-DOOM instructions ----------*- tablegen -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+class RD32IImmAsmOperand<string name> : AsmOperandClass {
+  let Name = name;
+  let RenderMethod = "addImmOperands";
+  let DiagnosticType = "Invalid"#name;
+}
+
+class RD32IImmOperand<string name> : Operand<i32> {
+  let ParserMatchClass = RD32IImmAsmOperand<name>;
+  let OperandType = "OPERAND_IMMEDIATE";
+}
+
+def SImm12 : RD32IImmOperand<"SImm12"> {
+  let DecoderMethod = "decodeSImm12";
+}
+
+def UImm5 : RD32IImmOperand<"UImm5">;
+def UImm20 : RD32IImmOperand<"UImm20">;
+def LiImm : RD32IImmOperand<"LiImm">;
+
+class RD32IPCTargetAsmOperand<string name> : RD32IImmAsmOperand<name> {
+  let ParserMethod = "parseImmediate";
+}
+
+class RD32IPCTarget<string name> : RD32IImmOperand<name> {
+  let ParserMatchClass = RD32IPCTargetAsmOperand<name>;
+  let EncoderMethod = "get"#name#"OpValue";
+  let DecoderMethod = "decode"#name;
+  let OperandType = "OPERAND_PCREL";
+}
+
+def BranchTarget : RD32IPCTarget<"BranchTarget">;
+def JumpTarget : RD32IPCTarget<"JumpTarget">;
+
+class CSRAsmOperand<string name> : RD32IImmAsmOperand<name> {
+  let ParserMethod = "parseCSROperand";
+}
+
+class CSROperand<string name> : Operand<i32> {
+  let ParserMatchClass = CSRAsmOperand<name>;
+  let OperandType = "OPERAND_IMMEDIATE";
+  let PrintMethod = "printCSROperand";
+}
+
+def CSRRead : CSROperand<"CSRRead">;
+def CSRWrite : CSROperand<"CSRWrite">;
+
+def MemAsmOperand : AsmOperandClass {
+  let Name = "Mem";
+  let ParserMethod = "parseMemOperand";
+  let DiagnosticType = "InvalidMem";
+}
+
+def Mem : Operand<i32> {
+  let ParserMatchClass = MemAsmOperand;
+  let MIOperandInfo = (ops GPR:$base, SImm12:$offset);
+  let OperandType = "OPERAND_MEMORY";
+  let PrintMethod = "printMemOperand";
+}
+
+class RD32IInst<dag outs, dag ins, string asmstr> : Instruction {
+  let Namespace = "RD32I";
+  let OutOperandList = outs;
+  let InOperandList = ins;
+  let AsmString = asmstr;
+  let Size = 4;
+  let hasSideEffects = 0;
+  let mayLoad = 0;
+  let mayStore = 0;
+}
+
+class RD32IEncoding<bits<6> family, dag outs, dag ins, string asmstr>
+    : RD32IInst<outs, ins, asmstr> {
+  field bits<32> Inst;
+  field bits<32> SoftFail = 0;
+  let Inst{6-1} = family;
+  let Inst{0} = 1;
+}
+
+class RD32IRegALU<bits<7> upper, bits<3> op, string mnemonic>
+    : RD32IEncoding<0, (outs GPR:$rd), (ins GPR:$rs1, GPR:$rs2),
+                    mnemonic#"\t$rd, $rs1, $rs2"> {
+  bits<5> rd;
+  bits<5> rs1;
+  bits<5> rs2;
+  let Inst{31-25} = upper;
+  let Inst{24-20} = rs2;
+  let Inst{19-15} = rs1;
+  let Inst{14-12} = op;
+  let Inst{11-7} = rd;
+}
+
+def ADD  : RD32IRegALU<0, 0, "add">;
+def SUB  : RD32IRegALU<0, 1, "sub">;
+def AND  : RD32IRegALU<0, 2, "and">;
+def OR   : RD32IRegALU<0, 3, "or">;
+def XOR  : RD32IRegALU<0, 4, "xor">;
+def SLL  : RD32IRegALU<0, 5, "sll">;
+def SRL  : RD32IRegALU<0, 6, "srl">;
+def SRA  : RD32IRegALU<0, 7, "sra">;
+def SLT  : RD32IRegALU<1, 0, "slt">;
+def SLTU : RD32IRegALU<1, 1, "sltu">;
+
+class RD32IRegImm<bits<6> family, bits<3> op, dag ins, string asmstr>
+    : RD32IEncoding<family, (outs GPR:$rd), ins, asmstr> {
+  bits<5> rd;
+  bits<5> rs1;
+  bits<12> imm;
+  let Inst{31-20} = imm;
+  let Inst{19-15} = rs1;
+  let Inst{14-12} = op;
+  let Inst{11-7} = rd;
+}
+
+class RD32IImmALU<bits<6> family, bits<3> op, string mnemonic>
+    : RD32IRegImm<family, op, (ins GPR:$rs1, SImm12:$imm),
+                  mnemonic#"\t$rd, $rs1, $imm">;
+
+def ADDI : RD32IImmALU<1, 0, "addi">;
+def ANDI : RD32IImmALU<1, 2, "andi">;
+def ORI  : RD32IImmALU<1, 3, "ori">;
+def XORI : RD32IImmALU<1, 4, "xori">;
+
+class RD32IShiftImm<bits<3> op, string mnemonic>
+    : RD32IRegImm<1, op, (ins GPR:$rs1, UImm5:$imm),
+                  mnemonic#"\t$rd, $rs1, $imm"> {
+  let Inst{31-25} = 0;
+}
+
+def SLLI : RD32IShiftImm<5, "slli">;
+def SRLI : RD32IShiftImm<6, "srli">;
+def SRAI : RD32IShiftImm<7, "srai">;
+
+class RD32IUpper<bits<6> family, Operand immType, string mnemonic>
+    : RD32IEncoding<family, (outs GPR:$rd), (ins immType:$imm),
+                    mnemonic#"\t$rd, $imm"> {
+  bits<5> rd;
+  bits<20> imm;
+  let Inst{31-12} = imm;
+  let Inst{11-7} = rd;
+}
+
+def LUI   : RD32IUpper<2, UImm20, "lui">;
+def AUIPC : RD32IUpper<3, UImm20, "auipc">;
+
+class RD32ILoad<bits<3> op, string mnemonic>
+    : RD32IRegImm<4, op, (ins (Mem $rs1, $imm):$mem),
+                  mnemonic#"\t$rd, $mem"> {
+  let mayLoad = 1;
+}
+
+def LB  : RD32ILoad<0, "lb">;
+def LH  : RD32ILoad<1, "lh">;
+def LW  : RD32ILoad<2, "lw">;
+def LBU : RD32ILoad<3, "lbu">;
+def LHU : RD32ILoad<4, "lhu">;
+
+class RD32ISplitImm<bits<6> family, bits<3> op, dag ins, string asmstr>
+    : RD32IEncoding<family, (outs), ins, asmstr> {
+  bits<5> rs1;
+  bits<5> rs2;
+  bits<12> imm;
+  let Inst{31-25} = imm{11-5};
+  let Inst{24-20} = rs2;
+  let Inst{19-15} = rs1;
+  let Inst{14-12} = op;
+  let Inst{11-7} = imm{4-0};
+}
+
+class RD32IStore<bits<3> op, string mnemonic>
+    : RD32ISplitImm<5, op, (ins GPR:$rs2, (Mem $rs1, $imm):$mem),
+                    mnemonic#"\t$rs2, $mem"> {
+  let mayStore = 1;
+}
+
+def SB : RD32IStore<0, "sb">;
+def SH : RD32IStore<1, "sh">;
+def SW : RD32IStore<2, "sw">;
+
+class RD32IBranch<bits<3> op, string mnemonic>
+    : RD32ISplitImm<6, op, (ins GPR:$rs1, GPR:$rs2, BranchTarget:$imm),
+                    mnemonic#"\t$rs1, $rs2, $imm"> {
+  let isBranch = 1;
+  let isTerminator = 1;
+}
+
+def BEQ  : RD32IBranch<0, "beq">;
+def BNE  : RD32IBranch<1, "bne">;
+def BLT  : RD32IBranch<2, "blt">;
+def BGE  : RD32IBranch<3, "bge">;
+def BLTU : RD32IBranch<4, "bltu">;
+def BGEU : RD32IBranch<5, "bgeu">;
+
+let isBranch = 1, isTerminator = 1, isBarrier = 1 in {
+  def JAL : RD32IUpper<7, JumpTarget, "jal">;
+  def JALR : RD32IImmALU<8, 0, "jalr"> {
+    let isIndirectBranch = 1;
+  }
+}
+
+class RD32ICSR<bits<3> op, dag outs, dag ins, string asmstr>
+    : RD32IEncoding<9, outs, ins, asmstr> {
+  let Inst{14-12} = op;
+  let hasSideEffects = 1;
+}
+
+def CSRR : RD32ICSR<0, (outs GPR:$rd), (ins CSRRead:$csr),
+                    "csrr\t$rd, $csr"> {
+  bits<5> rd;
+  bits<2> csr;
+  let Inst{31-22} = 0;
+  let Inst{21-20} = csr;
+  let Inst{19-15} = 0;
+  let Inst{11-7} = rd;
+}
+
+def CSRW : RD32ICSR<1, (outs), (ins CSRWrite:$csr, GPR:$rs1),
+                    "csrw\t$csr, $rs1"> {
+  bits<5> rs1;
+  bit csr;
+  let Inst{31-21} = 0;
+  let Inst{20} = csr;
+  let Inst{19-15} = rs1;
+  let Inst{11-7} = 0;
+}
+
+def TRET : RD32ICSR<2, (outs), (ins), "tret"> {
+  let Inst{31-15} = 0;
+  let Inst{11-7} = 0;
+  let isReturn = 1;
+  let isTerminator = 1;
+  let isBarrier = 1;
+}
+
+def LI : RD32IInst<(outs GPR:$rd), (ins LiImm:$imm), "li\t$rd, $imm"> {
+  let isPseudo = 1;
+}
+
+def : InstAlias<"not $rd, $rs1", (XORI GPR:$rd, GPR:$rs1, -1), 0>;
+def : InstAlias<"ret", (JALR R0, R1, 0), 0>;

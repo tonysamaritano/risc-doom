@@ -1310,6 +1310,8 @@ StringRef ELFObjectFile<ELFT>::getFileFormatName() const {
       return "elf32-msp430";
     case ELF::EM_PPC:
       return (IsLittleEndian ? "elf32-powerpcle" : "elf32-powerpc");
+    case ELF::EM_RD32I:
+      return IsLittleEndian ? "elf32-rd32i" : "elf32-unknown";
     case ELF::EM_RISCV:
       return (IsLittleEndian ? "elf32-littleriscv" : "elf32-bigriscv");
     case ELF::EM_CSKY:
@@ -1396,6 +1398,9 @@ template <class ELFT> Triple::ArchType ELFObjectFile<ELFT>::getArch() const {
     return IsLittleEndian ? Triple::ppcle : Triple::ppc;
   case ELF::EM_PPC64:
     return IsLittleEndian ? Triple::ppc64le : Triple::ppc64;
+  case ELF::EM_RD32I:
+    return IsLittleEndian && !ELFT::Is64Bits ? Triple::rd32i
+                                            : Triple::UnknownArch;
   case ELF::EM_RISCV:
     switch (EF.getHeader().e_ident[ELF::EI_CLASS]) {
     case ELF::ELFCLASS32:

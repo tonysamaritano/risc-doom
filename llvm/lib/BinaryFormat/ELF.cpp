@@ -197,6 +197,7 @@ uint16_t ELF::convertArchNameToEMachine(StringRef Arch) {
       .Case("ve", EM_VE)
       .Case("csky", EM_CSKY)
       .Case("loongarch", EM_LOONGARCH)
+      .Case("rd32i", EM_RD32I)
       .Default(EM_NONE);
 }
 
@@ -247,6 +248,8 @@ uint16_t ELF::convertTripleArchTypeToEMachine(Triple::ArchType ArchType) {
   case Triple::riscv32:
   case Triple::riscv64:
     return EM_RISCV;
+  case Triple::rd32i:
+    return EM_RD32I;
   case Triple::sparc:
   case Triple::sparcel:
     return EM_SPARC;
@@ -628,6 +631,8 @@ StringRef ELF::convertEMachineToArchName(uint16_t EMachine) {
     return "csky";
   case EM_LOONGARCH:
     return "loongarch";
+  case EM_RD32I:
+    return "rd32i";
   default:
     return "None";
   }
