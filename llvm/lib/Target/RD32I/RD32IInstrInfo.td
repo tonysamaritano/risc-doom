@@ -9,6 +9,16 @@
 def rd32i_ret_glue : SDNode<"RD32IISD::RET_GLUE", SDTNone,
                            [SDNPHasChain, SDNPOptInGlue, SDNPVariadic]>;
 
+def SDT_RD32ICall : SDTypeProfile<0, -1, [SDTCisVT<0, i32>]>;
+def rd32i_call : SDNode<"RD32IISD::CALL", SDT_RD32ICall,
+                       [SDNPHasChain, SDNPOptInGlue, SDNPOutGlue, SDNPVariadic]>;
+def SDT_RD32ICallSeqStart : SDCallSeqStart<[SDTCisVT<0, i32>, SDTCisVT<1, i32>]>;
+def SDT_RD32ICallSeqEnd : SDCallSeqEnd<[SDTCisVT<0, i32>, SDTCisVT<1, i32>]>;
+def rd32i_callseq_start : SDNode<"ISD::CALLSEQ_START", SDT_RD32ICallSeqStart,
+                                [SDNPHasChain, SDNPOutGlue]>;
+def rd32i_callseq_end : SDNode<"ISD::CALLSEQ_END", SDT_RD32ICallSeqEnd,
+                              [SDNPHasChain, SDNPOptInGlue, SDNPOutGlue]>;
+
 class RD32IImmAsmOperand<string name> : AsmOperandClass {
   let Name = name;
   let RenderMethod = "addImmOperands";
@@ -220,6 +230,26 @@ def PseudoRET : RD32IInst<(outs), (ins), ""> {
   let isBarrier = 1;
   let Uses = [R1];
   let Pattern = [(rd32i_ret_glue)];
+}
+
+def PseudoCALL : RD32IInst<(outs), (ins JumpTarget:$target), ""> {
+  let isCodeGenOnly = 1;
+  let isPseudo = 1;
+  let isCall = 1;
+  let Defs = [R1];
+  let Uses = [R2];
+}
+
+def : Pat<(rd32i_call tglobaladdr:$target), (PseudoCALL tglobaladdr:$target)>;
+
+let isCodeGenOnly = 1, isPseudo = 1, Size = 0, Defs = [R2], Uses = [R2] in {
+  def ADJCALLSTACKDOWN : RD32IInst<(outs), (ins i32imm:$amt1, i32imm:$amt2), ""> {
+    let Pattern = [(rd32i_callseq_start timm:$amt1, timm:$amt2)];
+  }
+
+  def ADJCALLSTACKUP : RD32IInst<(outs), (ins i32imm:$amt1, i32imm:$amt2), ""> {
+    let Pattern = [(rd32i_callseq_end timm:$amt1, timm:$amt2)];
+  }
 }
 
 class RD32ICSR<bits<3> op, dag outs, dag ins, string asmstr>

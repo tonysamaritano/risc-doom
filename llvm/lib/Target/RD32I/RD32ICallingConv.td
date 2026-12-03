@@ -15,4 +15,9 @@ def RetCC_RD32I : CallingConv<[
   CCIfType<[i32], CCAssignToReg<[R3]>>
 ]>;
 
-def CSR_RD32I : CalleeSavedRegs<(add (sequence "R%u", 20, 31))>;
+def CSR_RD32I : CalleeSavedRegs<(add (sequence "R%u", 20, 31))> {
+  let OtherPreserved = (add R0, R2);
+}
+
+// A function that overwrites the incoming link saves it in its own frame.
+def CSR_RD32I_SaveLink : CalleeSavedRegs<(add R1, CSR_RD32I)>;

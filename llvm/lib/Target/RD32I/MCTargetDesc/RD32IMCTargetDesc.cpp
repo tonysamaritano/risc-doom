@@ -11,6 +11,7 @@
 #include "RD32IInstPrinter.h"
 #include "TargetInfo/RD32ITargetInfo.h"
 #include "llvm/MC/MCAsmInfoELF.h"
+#include "llvm/MC/MCDwarf.h"
 #include "llvm/MC/MCInst.h"
 #include "llvm/MC/MCInstrAnalysis.h"
 #include "llvm/MC/MCInstrInfo.h"
@@ -32,9 +33,13 @@ using namespace llvm;
 namespace {
 class RD32IMCAsmInfo : public MCAsmInfoELF {
 public:
-  RD32IMCAsmInfo(const Triple &, const MCTargetOptions &Options)
+  RD32IMCAsmInfo(const MCRegisterInfo &MRI, const MCTargetOptions &Options)
       : MCAsmInfoELF(Options) {
     MinInstAlignment = 4;
+    UsesCFIWithoutEH = true;
+    DwarfRegNumForCFI = true;
+    unsigned SP = MRI.getDwarfRegNum(RD32I::R2, /*IsEH=*/true);
+    addInitialFrameState(MCCFIInstruction::cfiDefCfa(nullptr, SP, 0));
   }
 };
 
@@ -56,6 +61,12 @@ public:
   }
 };
 } // namespace
+
+static MCAsmInfo *createRD32IMCAsmInfo(const MCRegisterInfo &MRI,
+                                       const Triple &,
+                                       const MCTargetOptions &Options) {
+  return new RD32IMCAsmInfo(MRI, Options);
+}
 
 static MCInstrInfo *createRD32IMCInstrInfo() {
   auto *Info = new MCInstrInfo();
@@ -88,7 +99,7 @@ static MCInstPrinter *createRD32IMCInstPrinter(const Triple &, unsigned Variant,
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeRD32ITargetMC() {
   Target &T = getTheRD32ITarget();
-  RegisterMCAsmInfo<RD32IMCAsmInfo> X(T);
+  RegisterMCAsmInfoFn X(T, createRD32IMCAsmInfo);
   TargetRegistry::RegisterMCInstrInfo(T, createRD32IMCInstrInfo);
   TargetRegistry::RegisterMCRegInfo(T, createRD32IMCRegisterInfo);
   TargetRegistry::RegisterMCSubtargetInfo(T, createRD32IMCSubtargetInfo);

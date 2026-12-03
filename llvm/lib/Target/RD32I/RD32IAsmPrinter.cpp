@@ -11,6 +11,7 @@
 #include "TargetInfo/RD32ITargetInfo.h"
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/MachineInstr.h"
+#include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCInst.h"
 #include "llvm/MC/MCInstBuilder.h"
 #include "llvm/MC/MCStreamer.h"
@@ -39,6 +40,15 @@ INITIALIZE_PASS(RD32IAsmPrinter, "rd32i-asm-printer", "RD32I Assembly Printer",
                 false, false)
 
 void RD32IAsmPrinter::emitInstruction(const MachineInstr *MI) {
+  if (MI->getOpcode() == RD32I::PseudoCALL) {
+    const MachineOperand &Target = MI->getOperand(0);
+    const MCExpr *Expr =
+        MCSymbolRefExpr::create(getSymbol(Target.getGlobal()), OutContext);
+    EmitToStreamer(*OutStreamer,
+                   MCInstBuilder(RD32I::JAL).addReg(RD32I::R1).addExpr(Expr));
+    return;
+  }
+
   if (MI->getOpcode() == RD32I::PseudoRET) {
     EmitToStreamer(*OutStreamer, MCInstBuilder(RD32I::JALR)
                                      .addReg(RD32I::R0)

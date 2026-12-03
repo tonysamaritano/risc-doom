@@ -15,6 +15,7 @@
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/Instructions.h"
 #include "llvm/Support/ErrorHandling.h"
 
 using namespace llvm;
@@ -36,31 +37,37 @@ static bool isRegisterScalar(const Type &Ty) {
   return Ty.isIntegerTy(32) || Ty.isPointerTy();
 }
 
-SDValue RD32ITargetLowering::LowerFormalArguments(
-    SDValue Chain, CallingConv::ID CallConv, bool IsVarArg,
-    const SmallVectorImpl<ISD::InputArg> &Ins, const SDLoc &DL,
-    SelectionDAG &DAG, SmallVectorImpl<SDValue> &InVals) const {
+static void checkCallingConvention(CallingConv::ID CallConv, bool IsVarArg,
+                                   const Type &ReturnType) {
   if (CallConv != CallingConv::C)
     reportFatalUsageError("RD32I supports only the C calling convention");
   if (IsVarArg)
     reportFatalUsageError("RD32I does not support variadic functions");
+  if (!ReturnType.isVoidTy() && !isRegisterScalar(ReturnType))
+    reportFatalUsageError("RD32I supports only i32, pointer, and void returns");
+}
 
+static void checkArgumentFlags(const ISD::ArgFlagsTy &Flags) {
+  if (Flags.isSRet() || Flags.isByVal() || Flags.isByRef() ||
+      Flags.isInAlloca() || Flags.isPreallocated() || Flags.isNest() ||
+      Flags.isSwiftSelf() || Flags.isSwiftAsync() || Flags.isSwiftError())
+    reportFatalUsageError("RD32I does not support special argument passing");
+}
+
+SDValue RD32ITargetLowering::LowerFormalArguments(
+    SDValue Chain, CallingConv::ID CallConv, bool IsVarArg,
+    const SmallVectorImpl<ISD::InputArg> &Ins, const SDLoc &DL,
+    SelectionDAG &DAG, SmallVectorImpl<SDValue> &InVals) const {
   MachineFunction &MF = DAG.getMachineFunction();
   const Function &F = MF.getFunction();
-  if (!F.getReturnType()->isVoidTy() && !isRegisterScalar(*F.getReturnType()))
-    reportFatalUsageError("RD32I supports only i32, pointer, and void returns");
+  checkCallingConvention(CallConv, IsVarArg, *F.getReturnType());
 
   for (const Argument &Arg : F.args())
     if (!isRegisterScalar(*Arg.getType()))
       reportFatalUsageError("RD32I supports only i32 and pointer arguments");
 
-  for (const ISD::InputArg &Arg : Ins) {
-    const ISD::ArgFlagsTy &Flags = Arg.Flags;
-    if (Flags.isSRet() || Flags.isByVal() || Flags.isByRef() ||
-        Flags.isInAlloca() || Flags.isPreallocated() || Flags.isNest() ||
-        Flags.isSwiftSelf() || Flags.isSwiftAsync() || Flags.isSwiftError())
-      reportFatalUsageError("RD32I does not support special argument passing");
-  }
+  for (const ISD::InputArg &Arg : Ins)
+    checkArgumentFlags(Arg.Flags);
 
   SmallVector<CCValAssign, 8> ArgLocs;
   CCState CCInfo(CallConv, IsVarArg, MF, ArgLocs, *DAG.getContext());
@@ -99,5 +106,68 @@ RD32ITargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
 
 SDValue RD32ITargetLowering::LowerCall(CallLoweringInfo &CLI,
                                        SmallVectorImpl<SDValue> &InVals) const {
-  reportFatalUsageError("RD32I does not support function calls");
+  checkCallingConvention(CLI.CallConv, CLI.IsVarArg, *CLI.OrigRetTy);
+  if (CLI.CB && CLI.CB->isMustTailCall())
+    reportFatalUsageError("RD32I does not support musttail calls");
+  if (isa_and_nonnull<InvokeInst>(CLI.CB))
+    reportFatalUsageError("RD32I does not support exception-handling calls");
+  CLI.IsTailCall = false;
+
+  const auto *Callee = dyn_cast<GlobalAddressSDNode>(CLI.Callee);
+  if (!Callee || Callee->getOffset() != 0 ||
+      !isa<Function>(Callee->getGlobal()))
+    reportFatalUsageError("RD32I supports only direct function calls");
+
+  for (const ArgListEntry &Arg : CLI.Args)
+    if (!isRegisterScalar(*Arg.OrigTy))
+      reportFatalUsageError("RD32I supports only i32 and pointer arguments");
+
+  for (const ISD::OutputArg &Arg : CLI.Outs)
+    checkArgumentFlags(Arg.Flags);
+
+  SelectionDAG &DAG = CLI.DAG;
+  const SDLoc &DL = CLI.DL;
+  MachineFunction &MF = DAG.getMachineFunction();
+  SmallVector<CCValAssign, 8> ArgLocs;
+  CCState ArgCC(CLI.CallConv, CLI.IsVarArg, MF, ArgLocs, *DAG.getContext());
+  ArgCC.AnalyzeCallOperands(CLI.Outs, CC_RD32I);
+  if (ArgCC.getStackSize() != 0)
+    reportFatalUsageError("RD32I does not support stack arguments");
+
+  SDValue Target =
+      DAG.getTargetGlobalAddress(Callee->getGlobal(), DL, MVT::i32);
+  SDValue Chain = DAG.getCALLSEQ_START(CLI.Chain, 0, 0, DL);
+  SmallVector<SDValue, 12> CallOps = {Chain, Target};
+  const TargetRegisterInfo *RegInfo = MF.getSubtarget().getRegisterInfo();
+  const uint32_t *Mask = RegInfo->getCallPreservedMask(MF, CLI.CallConv);
+  CallOps.push_back(DAG.getRegisterMask(Mask));
+
+  // Keep the argument copies with the call and record their physical uses.
+  SDValue Glue;
+  for (const CCValAssign &ArgLoc : ArgLocs) {
+    MCRegister Reg = ArgLoc.getLocReg();
+    SDValue ArgValue = CLI.OutVals[ArgLoc.getValNo()];
+    Chain = DAG.getCopyToReg(Chain, DL, Reg, ArgValue, Glue);
+    Glue = Chain.getValue(1);
+    CallOps.push_back(DAG.getRegister(Reg, ArgLoc.getLocVT()));
+  }
+  CallOps[0] = Chain;
+  if (Glue)
+    CallOps.push_back(Glue);
+
+  SDValue Call = DAG.getNode(RD32IISD::CALL, DL,
+                             DAG.getVTList(MVT::Other, MVT::Glue), CallOps);
+  Chain = DAG.getCALLSEQ_END(Call, 0, 0, Call.getValue(1), DL);
+
+  SmallVector<CCValAssign, 1> RetLocs;
+  CCState RetCC(CLI.CallConv, CLI.IsVarArg, MF, RetLocs, *DAG.getContext());
+  RetCC.AnalyzeCallResult(CLI.Ins, RetCC_RD32I);
+  if (RetLocs.empty())
+    return Chain;
+
+  const CCValAssign &RetLoc = RetLocs.front();
+  SDValue Result = DAG.getCopyFromReg(Chain, DL, RetLoc.getLocReg(),
+                                      RetLoc.getLocVT(), Chain.getValue(1));
+  InVals.push_back(Result);
+  return Result.getValue(1);
 }

@@ -20,6 +20,7 @@ namespace RD32IISD {
 enum NodeType : unsigned {
   FIRST_NUMBER = ISD::BUILTIN_OP_END,
   RET_GLUE,
+  CALL,
 };
 } // namespace RD32IISD
 
