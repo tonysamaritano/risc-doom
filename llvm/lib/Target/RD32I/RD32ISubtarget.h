@@ -23,6 +23,12 @@ namespace llvm {
 class RD32ITargetMachine;
 
 class RD32ISubtarget : public RD32IGenSubtargetInfo {
+#define GET_SUBTARGETINFO_MACRO(ATTRIBUTE, DEFAULT, GETTER)                    \
+  bool ATTRIBUTE = DEFAULT;
+#include "RD32IGenSubtargetInfo.inc"
+
+  RD32ISubtarget &initializeFeatures(StringRef FS);
+
   RD32IRegisterInfo RegInfo;
   RD32IInstrInfo InstrInfo;
   RD32IFrameLowering FrameLowering;
@@ -34,6 +40,9 @@ public:
                  const RD32ITargetMachine &TM);
 
   void ParseSubtargetFeatures(StringRef CPU, StringRef TuneCPU, StringRef FS);
+#define GET_SUBTARGETINFO_MACRO(ATTRIBUTE, DEFAULT, GETTER)                    \
+  bool GETTER() const { return ATTRIBUTE; }
+#include "RD32IGenSubtargetInfo.inc"
 
   const RD32IRegisterInfo *getRegisterInfo() const override { return &RegInfo; }
   const RD32IInstrInfo *getInstrInfo() const override { return &InstrInfo; }

@@ -15,6 +15,8 @@ using namespace clang::targets;
 void RD32ITargetInfo::getTargetDefines(const LangOptions &,
                                        MacroBuilder &Builder) const {
   Builder.defineMacro("__rd32i__");
+  if (getTargetOpts().FeatureMap.lookup("m"))
+    Builder.defineMacro("__rd32im__");
 }
 
 ArrayRef<const char *> RD32ITargetInfo::getGCCRegNames() const {

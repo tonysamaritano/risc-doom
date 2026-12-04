@@ -10,6 +10,7 @@
 #define LLVM_LIB_TARGET_RD32I_RD32ITARGETMACHINE_H
 
 #include "RD32ISubtarget.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/CodeGen/CodeGenTargetMachineImpl.h"
 #include <memory>
 #include <optional>
@@ -17,7 +18,7 @@
 namespace llvm {
 class RD32ITargetMachine : public CodeGenTargetMachineImpl {
   std::unique_ptr<TargetLoweringObjectFile> TLOF;
-  RD32ISubtarget Subtarget;
+  mutable StringMap<std::unique_ptr<RD32ISubtarget>> SubtargetMap;
 
 public:
   RD32ITargetMachine(const Target &T, const Triple &TT, StringRef CPU,
@@ -27,9 +28,7 @@ public:
                      bool JIT);
   ~RD32ITargetMachine() override;
 
-  const RD32ISubtarget *getSubtargetImpl(const Function &) const override {
-    return &Subtarget;
-  }
+  const RD32ISubtarget *getSubtargetImpl(const Function &F) const override;
 
   TargetLoweringObjectFile *getObjFileLowering() const override {
     return TLOF.get();

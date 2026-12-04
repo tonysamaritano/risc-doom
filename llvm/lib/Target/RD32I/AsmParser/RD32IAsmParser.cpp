@@ -25,6 +25,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
+#include <string>
 
 using namespace llvm;
 
@@ -201,6 +202,7 @@ public:
 } // namespace
 
 #define GET_REGISTER_MATCHER
+#define GET_SUBTARGET_FEATURE_NAME
 #define GET_MATCHER_IMPLEMENTATION
 #include "RD32IGenAsmMatcher.inc"
 
@@ -334,8 +336,9 @@ bool RD32IAsmParser::matchAndEmitInstruction(SMLoc Loc, unsigned &Opcode,
                                              uint64_t &ErrorInfo,
                                              bool MatchingInlineAsm) {
   MCInst Inst;
-  unsigned Result =
-      MatchInstructionImpl(Operands, Inst, ErrorInfo, MatchingInlineAsm);
+  FeatureBitset MissingFeatures;
+  unsigned Result = MatchInstructionImpl(Operands, Inst, ErrorInfo,
+                                         MissingFeatures, MatchingInlineAsm);
   SMLoc OperandLoc =
       ErrorInfo < Operands.size() ? Operands[ErrorInfo]->getStartLoc() : Loc;
   switch (Result) {
@@ -349,6 +352,15 @@ bool RD32IAsmParser::matchAndEmitInstruction(SMLoc Loc, unsigned &Opcode,
     return false;
   case Match_MnemonicFail:
     return Error(Loc, "invalid instruction mnemonic");
+  case Match_MissingFeature: {
+    std::string Message;
+    raw_string_ostream OS(Message);
+    OS << "instruction requires ";
+    interleaveComma(MissingFeatures, OS, [&](unsigned Feature) {
+      OS << getSubtargetFeatureName(Feature);
+    });
+    return Error(Loc, Message);
+  }
   case Match_InvalidSImm12:
     return Error(OperandLoc,
                  "expected an integer constant in the range [-2048, 2047]");

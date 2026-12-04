@@ -29,6 +29,10 @@ public:
   void getTargetDefines(const LangOptions &Opts,
                         MacroBuilder &Builder) const override;
 
+  bool isValidFeatureName(StringRef Feature) const override {
+    return Feature == "m";
+  }
+
   ArrayRef<const char *> getGCCRegNames() const override;
   ArrayRef<GCCRegAlias> getGCCRegAliases() const override;
 

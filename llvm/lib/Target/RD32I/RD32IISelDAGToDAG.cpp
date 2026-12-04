@@ -11,6 +11,7 @@
 #include "RD32I.h"
 #include "RD32IISelLowering.h"
 #include "RD32ITargetMachine.h"
+#include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/Support/MathExtras.h"
@@ -22,9 +23,16 @@ using namespace llvm;
 namespace {
 
 class RD32IDAGToDAGISel : public SelectionDAGISel {
+  const RD32ISubtarget *Subtarget = nullptr;
+
 public:
   RD32IDAGToDAGISel(RD32ITargetMachine &TM, CodeGenOptLevel OptLevel)
       : SelectionDAGISel(TM, OptLevel) {}
+
+  bool runOnMachineFunction(MachineFunction &MF) override {
+    Subtarget = &MF.getSubtarget<RD32ISubtarget>();
+    return SelectionDAGISel::runOnMachineFunction(MF);
+  }
 
 private:
   void Select(SDNode *Node) override;

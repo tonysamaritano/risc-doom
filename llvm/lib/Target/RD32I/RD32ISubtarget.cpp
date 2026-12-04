@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "RD32ISubtarget.h"
+#include "MCTargetDesc/RD32IMCTargetDesc.h"
 #include "llvm/MC/TargetRegistry.h"
 
 using namespace llvm;
@@ -17,8 +18,13 @@ using namespace llvm;
 #define GET_SUBTARGETINFO_CTOR
 #include "RD32IGenSubtargetInfo.inc"
 
+RD32ISubtarget &RD32ISubtarget::initializeFeatures(StringRef FS) {
+  ParseSubtargetFeatures(getCPU(), getTuneCPU(), FS);
+  return *this;
+}
+
 RD32ISubtarget::RD32ISubtarget(const Triple &TT, StringRef CPU, StringRef FS,
                                const RD32ITargetMachine &TM)
     : RD32IGenSubtargetInfo(TT, CPU.empty() ? "generic" : CPU,
                             CPU.empty() ? "generic" : CPU, FS),
-      InstrInfo(*this, RegInfo), TLInfo(TM, *this) {}
+      InstrInfo(initializeFeatures(FS), RegInfo), TLInfo(TM, *this) {}

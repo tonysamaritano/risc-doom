@@ -18,6 +18,7 @@ def rd32i_callseq_start : SDNode<"ISD::CALLSEQ_START", SDT_RD32ICallSeqStart,
                                 [SDNPHasChain, SDNPOutGlue]>;
 def rd32i_callseq_end : SDNode<"ISD::CALLSEQ_END", SDT_RD32ICallSeqEnd,
                               [SDNPHasChain, SDNPOptInGlue, SDNPOutGlue]>;
+def rd32i_mulhsu : SDNode<"RD32IISD::MULHSU", SDTIntBinOp>;
 
 class RD32IImmAsmOperand<string name> : AsmOperandClass {
   let Name = name;
@@ -102,8 +103,8 @@ class RD32IEncoding<bits<6> family, dag outs, dag ins, string asmstr>
   let Inst{0} = 1;
 }
 
-class RD32IRegALU<bits<7> upper, bits<3> op, string mnemonic>
-    : RD32IEncoding<0, (outs GPR:$rd), (ins GPR:$rs1, GPR:$rs2),
+class RD32IRegALU<bits<7> upper, bits<3> op, string mnemonic, bits<6> family = 0>
+    : RD32IEncoding<family, (outs GPR:$rd), (ins GPR:$rs1, GPR:$rs2),
                     mnemonic#"\t$rd, $rs1, $rs2"> {
   bits<5> rd;
   bits<5> rs1;
@@ -129,6 +130,23 @@ def SRL  : RD32IRegALU<0, 6, "srl">;
 def SRA  : RD32IRegALU<0, 7, "sra">;
 def SLT  : RD32IRegALU<1, 0, "slt">;
 def SLTU : RD32IRegALU<1, 1, "sltu">;
+
+class RD32IMRegALU<bits<3> op, string mnemonic, SDNode node,
+                   bit commutable = 0>
+    : RD32IRegALU<0, op, mnemonic, 48> {
+  let Predicates = [HasM];
+  let isCommutable = commutable;
+  let Pattern = [(set GPR:$rd, (node GPR:$rs1, GPR:$rs2))];
+}
+
+def MUL    : RD32IMRegALU<0, "mul", mul, 1>;
+def MULH   : RD32IMRegALU<1, "mulh", mulhs, 1>;
+def MULHSU : RD32IMRegALU<2, "mulhsu", rd32i_mulhsu>;
+def MULHU  : RD32IMRegALU<3, "mulhu", mulhu, 1>;
+def DIV    : RD32IMRegALU<4, "div", sdiv>;
+def DIVU   : RD32IMRegALU<5, "divu", udiv>;
+def REM    : RD32IMRegALU<6, "rem", srem>;
+def REMU   : RD32IMRegALU<7, "remu", urem>;
 
 class RD32IRegImm<bits<6> family, bits<3> op, dag ins, string asmstr>
     : RD32IEncoding<family, (outs GPR:$rd), ins, asmstr> {

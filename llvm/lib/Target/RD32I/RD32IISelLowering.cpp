@@ -12,6 +12,7 @@
 #include "RD32IMachineFunctionInfo.h"
 #include "RD32ISubtarget.h"
 #include "RD32ITargetMachine.h"
+#include "llvm/ADT/APInt.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/CodeGen/CallingConvLower.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -21,6 +22,7 @@
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/Support/ErrorHandling.h"
+#include <utility>
 
 using namespace llvm;
 
@@ -38,10 +40,15 @@ RD32ITargetLowering::RD32ITargetLowering(const RD32ITargetMachine &TM,
   setMinStackArgumentAlignment(Align(4));
   setOperationAction(ISD::SELECT_CC, MVT::i32, Expand);
   setOperationAction(ISD::SELECT, MVT::i32, Custom);
-  setOperationAction({ISD::MUL, ISD::UDIV, ISD::SDIV, ISD::UREM, ISD::SREM},
-                     MVT::i32, LibCall);
-  setOperationAction({ISD::MULHU, ISD::MULHS, ISD::SMUL_LOHI, ISD::UMUL_LOHI,
-                      ISD::CTPOP, ISD::CTLZ, ISD::CTTZ,
+  if (STI.hasM()) {
+    setOperationAction(ISD::MUL, MVT::i64, Custom);
+  } else {
+    setOperationAction({ISD::MUL, ISD::UDIV, ISD::SDIV, ISD::UREM, ISD::SREM},
+                       MVT::i32, LibCall);
+    setOperationAction({ISD::MULHU, ISD::MULHS}, MVT::i32, Expand);
+  }
+  setOperationAction({ISD::SMUL_LOHI, ISD::UMUL_LOHI, ISD::SDIVREM,
+                      ISD::UDIVREM, ISD::CTPOP, ISD::CTLZ, ISD::CTTZ,
                       ISD::ROTL, ISD::ROTR, ISD::BSWAP, ISD::SMIN, ISD::SMAX,
                       ISD::UMIN, ISD::UMAX, ISD::ABS}, MVT::i32, Expand);
   for (MVT VT : {MVT::i1, MVT::i8, MVT::i16})
@@ -53,6 +60,41 @@ RD32ITargetLowering::RD32ITargetLowering(const RD32ITargetMachine &TM,
   setStackPointerRegisterToSaveRestore(RD32I::R2);
   setMinFunctionAlignment(Align(4));
   setPrefFunctionAlignment(Align(4));
+}
+
+void RD32ITargetLowering::ReplaceNodeResults(
+    SDNode *N, SmallVectorImpl<SDValue> &Results, SelectionDAG &DAG) const {
+  assert(N->getOpcode() == ISD::MUL && N->getValueType(0) == MVT::i64 &&
+         "Unexpected custom legalization");
+  SDValue LHS = N->getOperand(0);
+  SDValue RHS = N->getOperand(1);
+  APInt HighMask = APInt::getHighBitsSet(64, 32);
+  bool LHSUnsigned = DAG.MaskedValueIsZero(LHS, HighMask);
+  bool RHSUnsigned = DAG.MaskedValueIsZero(RHS, HighMask);
+  bool LHSSigned = DAG.ComputeMaxSignificantBits(LHS) <= 32;
+  bool RHSSigned = DAG.ComputeMaxSignificantBits(RHS) <= 32;
+
+  unsigned HighOpcode;
+  if (LHSUnsigned && RHSUnsigned) {
+    HighOpcode = ISD::MULHU;
+  } else if (LHSSigned && RHSSigned) {
+    HighOpcode = ISD::MULHS;
+  } else if (LHSSigned && RHSUnsigned) {
+    HighOpcode = RD32IISD::MULHSU;
+  } else if (LHSUnsigned && RHSSigned) {
+    HighOpcode = RD32IISD::MULHSU;
+    std::swap(LHS, RHS);
+  } else {
+    // Use the generic expansion for full-width operands.
+    return;
+  }
+
+  SDLoc DL(N);
+  LHS = DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, LHS);
+  RHS = DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, RHS);
+  SDValue Lo = DAG.getNode(ISD::MUL, DL, MVT::i32, LHS, RHS);
+  SDValue Hi = DAG.getNode(HighOpcode, DL, MVT::i32, LHS, RHS);
+  Results.push_back(DAG.getNode(ISD::BUILD_PAIR, DL, MVT::i64, Lo, Hi));
 }
 
 static bool isVariadicScalar(const Type &Ty) {

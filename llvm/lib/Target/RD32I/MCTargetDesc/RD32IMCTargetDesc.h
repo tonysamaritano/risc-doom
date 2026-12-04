@@ -38,4 +38,7 @@ std::unique_ptr<MCObjectTargetWriter> createRD32IELFObjectWriter(uint8_t OSABI);
 #define GET_INSTRINFO_ENUM
 #include "RD32IGenInstrInfo.inc"
 
+#define GET_SUBTARGETINFO_ENUM
+#include "RD32IGenSubtargetInfo.inc"
+
 #endif // LLVM_LIB_TARGET_RD32I_MCTARGETDESC_RD32IMCTARGETDESC_H

@@ -7,6 +7,12 @@
 //===----------------------------------------------------------------------===//
 
 include "llvm/Target/Target.td"
+
+def FeatureM : SubtargetFeature<"m", "HasM", "true",
+                                "Enable the RD32IM integer M extension">;
+def HasM : Predicate<"Subtarget->hasM()">,
+           AssemblerPredicate<(all_of FeatureM), "the RD32IM extension (+m)">;
+
 include "RD32IRegisterInfo.td"
 include "RD32ICallingConv.td"
 include "RD32IInstrInfo.td"

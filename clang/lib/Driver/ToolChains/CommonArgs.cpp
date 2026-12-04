@@ -861,6 +861,18 @@ void tools::getTargetFeatures(const Driver &D, const llvm::Triple &Triple,
   switch (Triple.getArch()) {
   default:
     break;
+  case llvm::Triple::rd32i:
+    if (const Arg *A = Args.getLastArg(options::OPT_march_EQ)) {
+      StringRef Arch = A->getValue();
+      if (Arch == "rd32im")
+        Features.push_back("+m");
+      else if (Arch == "rd32i")
+        Features.push_back("-m");
+      else
+        D.Diag(diag::err_drv_unsupported_option_argument)
+            << A->getSpelling() << Arch;
+    }
+    break;
   case llvm::Triple::mips:
   case llvm::Triple::mipsel:
   case llvm::Triple::mips64:

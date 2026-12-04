@@ -10,8 +10,10 @@
 #include "RD32I.h"
 #include "RD32IMachineFunctionInfo.h"
 #include "TargetInfo/RD32ITargetInfo.h"
+#include "llvm/ADT/Twine.h"
 #include "llvm/CodeGen/TargetLoweringObjectFileImpl.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
+#include "llvm/IR/Function.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/PassRegistry.h"
 #include "llvm/Support/Compiler.h"
@@ -34,12 +36,24 @@ RD32ITargetMachine::RD32ITargetMachine(const Target &T, const Triple &TT,
     : CodeGenTargetMachineImpl(T, TT.computeDataLayout(), TT, CPU, FS, Options,
                                RM.value_or(Reloc::Static),
                                getEffectiveCodeModel(CM, CodeModel::Small), OL),
-      TLOF(std::make_unique<TargetLoweringObjectFileELF>()),
-      Subtarget(TT, CPU, FS, *this) {
+      TLOF(std::make_unique<TargetLoweringObjectFileELF>()) {
   initAsmInfo();
 }
 
 RD32ITargetMachine::~RD32ITargetMachine() = default;
+
+const RD32ISubtarget *
+RD32ITargetMachine::getSubtargetImpl(const Function &F) const {
+  Attribute CPUAttr = F.getFnAttribute("target-cpu");
+  Attribute FSAttr = F.getFnAttribute("target-features");
+  StringRef CPU = CPUAttr.isValid() ? CPUAttr.getValueAsString() : TargetCPU;
+  StringRef FS = FSAttr.isValid() ? FSAttr.getValueAsString() : TargetFS;
+
+  auto &Subtarget = SubtargetMap[(Twine(CPU) + "," + FS).str()];
+  if (!Subtarget)
+    Subtarget = std::make_unique<RD32ISubtarget>(TargetTriple, CPU, FS, *this);
+  return Subtarget.get();
+}
 
 MachineFunctionInfo *RD32ITargetMachine::createMachineFunctionInfo(
     BumpPtrAllocator &Allocator, const Function &F,
