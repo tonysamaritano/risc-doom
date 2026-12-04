@@ -28,6 +28,8 @@ RD32ITargetLowering::RD32ITargetLowering(const RD32ITargetMachine &TM,
     : TargetLowering(TM, STI) {
   addRegisterClass(MVT::i32, &RD32I::GPRRegClass);
   computeRegisterProperties(STI.getRegisterInfo());
+  setOperationAction(ISD::BRCOND, MVT::Other, Expand);
+  setBooleanContents(ZeroOrOneBooleanContent);
   setStackPointerRegisterToSaveRestore(RD32I::R2);
   setMinFunctionAlignment(Align(4));
   setPrefFunctionAlignment(Align(4));

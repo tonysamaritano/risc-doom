@@ -93,6 +93,9 @@ static bool useFramePointerForTargetByDefault(const llvm::opt::ArgList &Args,
     return true;
 
   switch (Triple.getArch()) {
+  case llvm::Triple::rd32i:
+    // The RD32I backend only supports stack frames without a frame pointer.
+    return false;
   case llvm::Triple::xcore:
   case llvm::Triple::wasm32:
   case llvm::Triple::wasm64:

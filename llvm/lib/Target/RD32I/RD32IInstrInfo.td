@@ -25,7 +25,7 @@ class RD32IImmAsmOperand<string name> : AsmOperandClass {
   let DiagnosticType = "Invalid"#name;
 }
 
-class RD32IImmOperand<string name> : Operand<i32> {
+class RD32IImmOperand<string name, ValueType type = i32> : Operand<type> {
   let ParserMatchClass = RD32IImmAsmOperand<name>;
   let OperandType = "OPERAND_IMMEDIATE";
 }
@@ -38,11 +38,14 @@ def UImm5 : RD32IImmOperand<"UImm5">;
 def UImm20 : RD32IImmOperand<"UImm20">;
 def LiImm : RD32IImmOperand<"LiImm">;
 
+def simm12 : ImmLeaf<i32, [{ return isInt<12>(Imm); }]>;
+def uimm5 : ImmLeaf<i32, [{ return isUInt<5>(Imm); }]>;
+
 class RD32IPCTargetAsmOperand<string name> : RD32IImmAsmOperand<name> {
   let ParserMethod = "parseImmediate";
 }
 
-class RD32IPCTarget<string name> : RD32IImmOperand<name> {
+class RD32IPCTarget<string name> : RD32IImmOperand<name, OtherVT> {
   let ParserMatchClass = RD32IPCTargetAsmOperand<name>;
   let EncoderMethod = "get"#name#"OpValue";
   let DecoderMethod = "decode"#name;
@@ -77,6 +80,8 @@ def Mem : Operand<i32> {
   let OperandType = "OPERAND_MEMORY";
   let PrintMethod = "printMemOperand";
 }
+
+def AddrRegImm : ComplexPattern<iPTR, 2, "selectAddrRegImm">;
 
 class RD32IInst<dag outs, dag ins, string asmstr> : Instruction {
   let Namespace = "RD32I";
@@ -155,6 +160,11 @@ def SLLI : RD32IShiftImm<5, "slli">;
 def SRLI : RD32IShiftImm<6, "srli">;
 def SRAI : RD32IShiftImm<7, "srai">;
 
+def : Pat<(add GPR:$base, simm12:$offset), (ADDI GPR:$base, simm12:$offset)>;
+def : Pat<(and GPR:$src, simm12:$mask), (ANDI GPR:$src, simm12:$mask)>;
+def : Pat<(shl GPR:$src, uimm5:$shift), (SLLI GPR:$src, uimm5:$shift)>;
+def : Pat<(shl GPR:$src, GPR:$shift), (SLL GPR:$src, GPR:$shift)>;
+
 class RD32IUpper<bits<6> family, Operand immType, string mnemonic>
     : RD32IEncoding<family, (outs GPR:$rd), (ins immType:$imm),
                     mnemonic#"\t$rd, $imm"> {
@@ -201,6 +211,10 @@ def SB : RD32IStore<0, "sb">;
 def SH : RD32IStore<1, "sh">;
 def SW : RD32IStore<2, "sw">;
 
+def : Pat<(i32 (load AddrRegImm:$addr)), (LW AddrRegImm:$addr)>;
+def : Pat<(store (i32 GPR:$src), AddrRegImm:$addr),
+          (SW GPR:$src, AddrRegImm:$addr)>;
+
 class RD32IBranch<bits<3> op, string mnemonic>
     : RD32ISplitImm<6, op, (ins GPR:$rs1, GPR:$rs2, BranchTarget:$imm),
                     mnemonic#"\t$rs1, $rs2, $imm"> {
@@ -215,10 +229,37 @@ def BGE  : RD32IBranch<3, "bge">;
 def BLTU : RD32IBranch<4, "bltu">;
 def BGEU : RD32IBranch<5, "bgeu">;
 
+def : Pat<(brcc SETEQ, GPR:$lhs, GPR:$rhs, bb:$target),
+          (BEQ GPR:$lhs, GPR:$rhs, bb:$target)>;
+def : Pat<(brcc SETNE, GPR:$lhs, GPR:$rhs, bb:$target),
+          (BNE GPR:$lhs, GPR:$rhs, bb:$target)>;
+def : Pat<(brcc SETLT, GPR:$lhs, GPR:$rhs, bb:$target),
+          (BLT GPR:$lhs, GPR:$rhs, bb:$target)>;
+def : Pat<(brcc SETGE, GPR:$lhs, GPR:$rhs, bb:$target),
+          (BGE GPR:$lhs, GPR:$rhs, bb:$target)>;
+def : Pat<(brcc SETGT, GPR:$lhs, GPR:$rhs, bb:$target),
+          (BLT GPR:$rhs, GPR:$lhs, bb:$target)>;
+def : Pat<(brcc SETLE, GPR:$lhs, GPR:$rhs, bb:$target),
+          (BGE GPR:$rhs, GPR:$lhs, bb:$target)>;
+def : Pat<(brcc SETULT, GPR:$lhs, GPR:$rhs, bb:$target),
+          (BLTU GPR:$lhs, GPR:$rhs, bb:$target)>;
+def : Pat<(brcc SETUGE, GPR:$lhs, GPR:$rhs, bb:$target),
+          (BGEU GPR:$lhs, GPR:$rhs, bb:$target)>;
+def : Pat<(brcc SETUGT, GPR:$lhs, GPR:$rhs, bb:$target),
+          (BLTU GPR:$rhs, GPR:$lhs, bb:$target)>;
+def : Pat<(brcc SETULE, GPR:$lhs, GPR:$rhs, bb:$target),
+          (BGEU GPR:$rhs, GPR:$lhs, bb:$target)>;
+
 let isBranch = 1, isTerminator = 1, isBarrier = 1 in {
   def JAL : RD32IUpper<7, JumpTarget, "jal">;
   def JALR : RD32IImmALU<8, 0, "jalr"> {
     let isIndirectBranch = 1;
+  }
+
+  def PseudoBR : RD32IInst<(outs), (ins JumpTarget:$target), ""> {
+    let isCodeGenOnly = 1;
+    let isPseudo = 1;
+    let Pattern = [(br bb:$target)];
   }
 }
 
@@ -232,7 +273,7 @@ def PseudoRET : RD32IInst<(outs), (ins), ""> {
   let Pattern = [(rd32i_ret_glue)];
 }
 
-def PseudoCALL : RD32IInst<(outs), (ins JumpTarget:$target), ""> {
+def PseudoCALL : RD32IInst<(outs), (ins i32imm:$target), ""> {
   let isCodeGenOnly = 1;
   let isPseudo = 1;
   let isCall = 1;

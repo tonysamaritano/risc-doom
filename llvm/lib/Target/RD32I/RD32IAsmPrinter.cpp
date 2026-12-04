@@ -10,6 +10,7 @@
 #include "RD32I.h"
 #include "TargetInfo/RD32ITargetInfo.h"
 #include "llvm/CodeGen/AsmPrinter.h"
+#include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCInst.h"
@@ -57,6 +58,14 @@ void RD32IAsmPrinter::emitInstruction(const MachineInstr *MI) {
     return;
   }
 
+  if (MI->getOpcode() == RD32I::PseudoBR) {
+    const MCExpr *Expr = MCSymbolRefExpr::create(
+        MI->getOperand(0).getMBB()->getSymbol(), OutContext);
+    EmitToStreamer(*OutStreamer,
+                   MCInstBuilder(RD32I::JAL).addReg(RD32I::R0).addExpr(Expr));
+    return;
+  }
+
   if (MI->isPseudo())
     reportFatalInternalError("unsupported RD32I pseudo instruction");
 
@@ -68,6 +77,9 @@ void RD32IAsmPrinter::emitInstruction(const MachineInstr *MI) {
         Inst.addOperand(MCOperand::createReg(MO.getReg()));
     } else if (MO.isImm()) {
       Inst.addOperand(MCOperand::createImm(MO.getImm()));
+    } else if (MO.isMBB()) {
+      Inst.addOperand(MCOperand::createExpr(
+          MCSymbolRefExpr::create(MO.getMBB()->getSymbol(), OutContext)));
     } else {
       reportFatalInternalError("unsupported RD32I machine operand");
     }

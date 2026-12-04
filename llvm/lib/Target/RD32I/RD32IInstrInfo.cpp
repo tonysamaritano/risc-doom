@@ -22,6 +22,110 @@ RD32IInstrInfo::RD32IInstrInfo(const RD32ISubtarget &STI,
     : RD32IGenInstrInfo(STI, RI, RD32I::ADJCALLSTACKDOWN, RD32I::ADJCALLSTACKUP,
                         /*CatchRetOpcode=*/~0u, RD32I::PseudoRET) {}
 
+bool RD32IInstrInfo::analyzeBranch(MachineBasicBlock &MBB,
+                                   MachineBasicBlock *&TBB,
+                                   MachineBasicBlock *&FBB,
+                                   SmallVectorImpl<MachineOperand> &Cond,
+                                   bool /*AllowModify*/) const {
+  TBB = FBB = nullptr;
+  Cond.clear();
+  auto Branch = MBB.getFirstTerminator();
+  if (Branch == MBB.end())
+    return false;
+
+  auto Next = next_nodbg(Branch, MBB.end());
+  if (Branch->getOpcode() == RD32I::PseudoBR && Next == MBB.end()) {
+    TBB = Branch->getOperand(0).getMBB();
+    return false;
+  }
+
+  if (!Branch->getDesc().isConditionalBranch())
+    return true;
+
+  if (Next != MBB.end()) {
+    if (Next->getOpcode() != RD32I::PseudoBR ||
+        next_nodbg(Next, MBB.end()) != MBB.end())
+      return true;
+    FBB = Next->getOperand(0).getMBB();
+  }
+
+  TBB = Branch->getOperand(2).getMBB();
+  Cond.push_back(MachineOperand::CreateImm(Branch->getOpcode()));
+  Cond.push_back(Branch->getOperand(0));
+  Cond.push_back(Branch->getOperand(1));
+  return false;
+}
+
+unsigned RD32IInstrInfo::insertBranch(
+    MachineBasicBlock &MBB, MachineBasicBlock *TBB, MachineBasicBlock *FBB,
+    ArrayRef<MachineOperand> Cond, const DebugLoc &DL, int *BytesAdded) const {
+  assert(TBB && "Expected a branch target");
+  assert((Cond.empty() ? !FBB : Cond.size() == 3) &&
+         "Invalid branch condition");
+
+  unsigned Count = 0;
+  int Bytes = 0;
+  if (!Cond.empty()) {
+    const MCInstrDesc &Branch = get(Cond[0].getImm());
+    BuildMI(&MBB, DL, Branch).add(Cond[1]).add(Cond[2]).addMBB(TBB);
+    ++Count;
+    Bytes += Branch.getSize();
+  }
+
+  MachineBasicBlock *UnconditionalTarget = Cond.empty() ? TBB : FBB;
+  if (UnconditionalTarget) {
+    const MCInstrDesc &Jump = get(RD32I::PseudoBR);
+    BuildMI(&MBB, DL, Jump).addMBB(UnconditionalTarget);
+    ++Count;
+    Bytes += Jump.getSize();
+  }
+
+  if (BytesAdded)
+    *BytesAdded = Bytes;
+  return Count;
+}
+
+unsigned RD32IInstrInfo::removeBranch(MachineBasicBlock &MBB,
+                                      int *BytesRemoved) const {
+  unsigned Count = 0;
+  int Bytes = 0;
+  for (auto I = MBB.getLastNonDebugInstr(); I != MBB.end();
+       I = MBB.getLastNonDebugInstr()) {
+    if (I->getOpcode() != RD32I::PseudoBR &&
+        !I->getDesc().isConditionalBranch())
+      break;
+    Bytes += I->getDesc().getSize();
+    I->eraseFromParent();
+    ++Count;
+  }
+
+  if (BytesRemoved)
+    *BytesRemoved = Bytes;
+  return Count;
+}
+
+bool RD32IInstrInfo::reverseBranchCondition(
+    SmallVectorImpl<MachineOperand> &Cond) const {
+  assert(Cond.size() == 3 && "Invalid branch condition");
+  unsigned Opcode = Cond[0].getImm();
+  switch (Opcode) {
+  case RD32I::BEQ:
+  case RD32I::BNE:
+    Cond[0].setImm(Opcode == RD32I::BEQ ? RD32I::BNE : RD32I::BEQ);
+    return false;
+  case RD32I::BLT:
+  case RD32I::BGE:
+    Cond[0].setImm(Opcode == RD32I::BLT ? RD32I::BGE : RD32I::BLT);
+    return false;
+  case RD32I::BLTU:
+  case RD32I::BGEU:
+    Cond[0].setImm(Opcode == RD32I::BLTU ? RD32I::BGEU : RD32I::BLTU);
+    return false;
+  default:
+    return true;
+  }
+}
+
 void RD32IInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
                                  MachineBasicBlock::iterator MI,
                                  const DebugLoc &DL, Register DestReg,

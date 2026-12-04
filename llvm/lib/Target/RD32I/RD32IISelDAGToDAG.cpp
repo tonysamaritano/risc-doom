@@ -11,7 +11,9 @@
 #include "RD32I.h"
 #include "RD32IISelLowering.h"
 #include "RD32ITargetMachine.h"
+#include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
+#include "llvm/Support/MathExtras.h"
 
 using namespace llvm;
 
@@ -25,16 +27,74 @@ public:
       : SelectionDAGISel(TM, OptLevel) {}
 
 private:
-  void Select(SDNode *Node) override {
-    if (Node->isMachineOpcode()) {
-      Node->setNodeId(-1);
-      return;
-    }
-    SelectCode(Node);
-  }
+  void Select(SDNode *Node) override;
+  bool selectAddrRegImm(SDValue Addr, SDValue &Base, SDValue &Offset);
 
 #include "RD32IGenDAGISel.inc"
 };
+
+void RD32IDAGToDAGISel::Select(SDNode *Node) {
+  if (Node->isMachineOpcode()) {
+    Node->setNodeId(-1);
+    return;
+  }
+
+  SDLoc DL(Node);
+  if (Node->getOpcode() == ISD::FrameIndex) {
+    auto *Frame = cast<FrameIndexSDNode>(Node);
+    SDValue Index = CurDAG->getTargetFrameIndex(Frame->getIndex(), MVT::i32);
+    SDValue Zero = CurDAG->getTargetConstant(0, DL, MVT::i32);
+    CurDAG->SelectNodeTo(Node, RD32I::ADDI, MVT::i32, Index, Zero);
+    return;
+  }
+
+  if (Node->getOpcode() == ISD::Constant) {
+    auto *Const = cast<ConstantSDNode>(Node);
+    if (Const->isZero()) {
+      SDValue Zero = CurDAG->getCopyFromReg(CurDAG->getEntryNode(), DL,
+                                            RD32I::R0, MVT::i32);
+      ReplaceNode(Node, Zero.getNode());
+      return;
+    }
+
+    // LUI supplies the upper bits after accounting for ADDI's signed low bits.
+    uint64_t Value = Const->getZExtValue();
+    int64_t Low = SignExtend64<12>(Value);
+    uint64_t High = ((Value + 0x800) >> 12) & 0xfffff;
+    SDValue Base = CurDAG->getRegister(RD32I::R0, MVT::i32);
+    if (High != 0) {
+      SDValue Imm = CurDAG->getTargetConstant(High, DL, MVT::i32);
+      if (Low == 0) {
+        CurDAG->SelectNodeTo(Node, RD32I::LUI, MVT::i32, Imm);
+        return;
+      }
+      Base = SDValue(CurDAG->getMachineNode(RD32I::LUI, DL, MVT::i32, Imm), 0);
+    }
+    SDValue Imm = CurDAG->getSignedTargetConstant(Low, DL, MVT::i32);
+    CurDAG->SelectNodeTo(Node, RD32I::ADDI, MVT::i32, Base, Imm);
+    return;
+  }
+
+  SelectCode(Node);
+}
+
+bool RD32IDAGToDAGISel::selectAddrRegImm(SDValue Addr, SDValue &Base,
+                                         SDValue &Offset) {
+  Base = Addr;
+  int64_t Imm = 0;
+  if (CurDAG->isBaseWithConstantOffset(Addr)) {
+    int64_t Addend = cast<ConstantSDNode>(Addr.getOperand(1))->getSExtValue();
+    if (isInt<12>(Addend)) {
+      Base = Addr.getOperand(0);
+      Imm = Addend;
+    }
+  }
+
+  if (auto *Frame = dyn_cast<FrameIndexSDNode>(Base))
+    Base = CurDAG->getTargetFrameIndex(Frame->getIndex(), MVT::i32);
+  Offset = CurDAG->getSignedTargetConstant(Imm, SDLoc(Addr), MVT::i32);
+  return true;
+}
 
 class RD32IDAGToDAGISelLegacy : public SelectionDAGISelLegacy {
 public:
