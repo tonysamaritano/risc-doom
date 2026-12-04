@@ -148,7 +148,8 @@ LIBC_THREAD_MODE_EXTERNAL.
 #define LIBC_PREFERED_TYPE(TYPE)
 #endif
 
-#if __has_attribute(ext_vector_type) &&                                        \
+// The LLVM libc vector helpers use _BitInt, which RD32I does not support.
+#if !defined(LIBC_TARGET_ARCH_IS_RD32I) && __has_attribute(ext_vector_type) &&    \
     LIBC_HAS_FEATURE(ext_vector_type_boolean)
 #define LIBC_HAS_VECTOR_TYPE 1
 #else

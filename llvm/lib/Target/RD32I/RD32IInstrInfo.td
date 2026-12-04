@@ -211,6 +211,9 @@ def SB : RD32IStore<0, "sb">;
 def SH : RD32IStore<1, "sh">;
 def SW : RD32IStore<2, "sw">;
 
+def : Pat<(i32 (sextloadi8 AddrRegImm:$addr)), (LB AddrRegImm:$addr)>;
+def : Pat<(i32 (zextloadi8 AddrRegImm:$addr)), (LBU AddrRegImm:$addr)>;
+def : Pat<(i32 (extloadi8 AddrRegImm:$addr)), (LBU AddrRegImm:$addr)>;
 def : Pat<(i32 (load AddrRegImm:$addr)), (LW AddrRegImm:$addr)>;
 def : Pat<(store (i32 GPR:$src), AddrRegImm:$addr),
           (SW GPR:$src, AddrRegImm:$addr)>;

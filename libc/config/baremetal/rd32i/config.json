@@ -1,0 +1,7 @@
+{
+  "codegen": {
+    "LIBC_CONF_KEEP_FRAME_POINTER": {
+      "value": false
+    }
+  }
+}
