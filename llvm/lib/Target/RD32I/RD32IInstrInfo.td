@@ -117,7 +117,7 @@ class RD32IRegALU<bits<7> upper, bits<3> op, string mnemonic>
 
 def ADD : RD32IRegALU<0, 0, "add"> {
   let isCommutable = 1;
-  let Pattern = [(set GPR:$rd, (add GPR:$rs1, GPR:$rs2))];
+  let Pattern = [(set GPR:$rd, (add_like GPR:$rs1, GPR:$rs2))];
 }
 
 def SUB  : RD32IRegALU<0, 1, "sub">;
@@ -160,7 +160,7 @@ def SLLI : RD32IShiftImm<5, "slli">;
 def SRLI : RD32IShiftImm<6, "srli">;
 def SRAI : RD32IShiftImm<7, "srai">;
 
-def : Pat<(add GPR:$base, simm12:$offset), (ADDI GPR:$base, simm12:$offset)>;
+def : Pat<(add_like GPR:$base, simm12:$offset), (ADDI GPR:$base, simm12:$offset)>;
 def : Pat<(and GPR:$src, simm12:$mask), (ANDI GPR:$src, simm12:$mask)>;
 def : Pat<(shl GPR:$src, uimm5:$shift), (SLLI GPR:$src, uimm5:$shift)>;
 def : Pat<(shl GPR:$src, GPR:$shift), (SLL GPR:$src, GPR:$shift)>;

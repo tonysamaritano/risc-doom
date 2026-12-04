@@ -8,6 +8,7 @@
 
 #include "RD32ITargetMachine.h"
 #include "RD32I.h"
+#include "RD32IMachineFunctionInfo.h"
 #include "TargetInfo/RD32ITargetInfo.h"
 #include "llvm/CodeGen/TargetLoweringObjectFileImpl.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
@@ -39,6 +40,13 @@ RD32ITargetMachine::RD32ITargetMachine(const Target &T, const Triple &TT,
 }
 
 RD32ITargetMachine::~RD32ITargetMachine() = default;
+
+MachineFunctionInfo *RD32ITargetMachine::createMachineFunctionInfo(
+    BumpPtrAllocator &Allocator, const Function &F,
+    const TargetSubtargetInfo *STI) const {
+  return MachineFunctionInfo::create<RD32IMachineFunctionInfo>(Allocator, F,
+                                                               STI);
+}
 
 namespace {
 class RD32IPassConfig : public TargetPassConfig {

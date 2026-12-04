@@ -1064,6 +1064,11 @@ void Sema::checkVariadicArgument(const Expr *E, VariadicCallType CT) {
   }
 }
 
+static bool isRD32IVariadicArgumentType(ASTContext &Ctx, QualType Ty) {
+  return Ty->isPointerType() || Ty->isNullPtrType() ||
+         (Ty->isIntegralOrEnumerationType() && Ctx.getIntWidth(Ty) == 32);
+}
+
 ExprResult Sema::DefaultVariadicArgumentPromotion(Expr *E, VariadicCallType CT,
                                                   FunctionDecl *FDecl) {
   if (const BuiltinType *PlaceholderTy = E->getType()->getAsPlaceholderType()) {
@@ -1123,6 +1128,12 @@ ExprResult Sema::DefaultVariadicArgumentPromotion(Expr *E, VariadicCallType CT,
       RequireCompleteType(E->getExprLoc(), E->getType(),
                           diag::err_call_incomplete_argument))
     return ExprError();
+
+  if (Context.getTargetInfo().getTriple().getArch() == llvm::Triple::rd32i &&
+      !E->isTypeDependent() &&
+      !isRD32IVariadicArgumentType(Context, E->getType()))
+    return ExprError(Diag(E->getExprLoc(), diag::err_rd32i_variadic_argument_type)
+                     << E->getType() << E->getSourceRange());
 
   return E;
 }
@@ -17343,6 +17354,13 @@ ExprResult Sema::BuildVAArgExpr(SourceLocation BuiltinLoc,
                                diag::err_second_parameter_to_va_arg_abstract,
                                TInfo->getTypeLoc()))
       return ExprError();
+
+    if (Context.getTargetInfo().getTriple().getArch() == llvm::Triple::rd32i &&
+        !isRD32IVariadicArgumentType(Context, TInfo->getType()))
+      return ExprError(
+          Diag(TInfo->getTypeLoc().getBeginLoc(),
+               diag::err_rd32i_variadic_argument_type)
+          << TInfo->getType() << TInfo->getTypeLoc().getSourceRange());
 
     if (!TInfo->getType().isPODType(Context)) {
       Diag(TInfo->getTypeLoc().getBeginLoc(),

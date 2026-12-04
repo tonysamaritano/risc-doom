@@ -4,7 +4,9 @@
 // RUN: llvm-readobj --file-headers --relocations %t.o | FileCheck %s --check-prefix=OBJ
 // RUN: %clang --target=rd32i-unknown-none-elf -ffreestanding -O2 -c %s -o %t.o
 // RUN: llvm-readobj --file-headers --relocations %t.o | FileCheck %s --check-prefix=OBJ
+// RUN: %clang --target=rd32i-unknown-none-elf -ffreestanding -fsyntax-only -DINVALID_VARARGS -Xclang -verify %s
 
+#include <stdarg.h>
 #include <stdint.h>
 
 #if !defined(__rd32i__) || !defined(__ELF__) || __STDC_HOSTED__ != 0
@@ -31,3 +33,48 @@ uint32_t entry(uint32_t *word, uint32_t value) {
 // OBJ: Format: elf32-rd32i
 // OBJ: Machine: EM_RD32I (0xD032)
 // OBJ: R_RD32I_JAL callee
+
+int variadic(int count, ...) {
+  va_list args, copy;
+  va_start(args, count);
+  int value = va_arg(args, int);
+  va_copy(copy, args);
+  const int *word = va_arg(args, const int *);
+  const int *same_word = va_arg(copy, const int *);
+  va_end(copy);
+  va_end(args);
+  return value + *word + *same_word;
+}
+
+int call_variadic(const int *word) {
+  return variadic(2, (unsigned char)5, word);
+}
+
+// IR-LABEL: define{{.*}} i32 @variadic(i32 {{.*}}, ...)
+// IR: call void @llvm.va_start.p0(ptr [[ARGS:%[0-9]+]])
+// IR: va_arg ptr [[ARGS]], i32
+// IR: call void @llvm.va_copy.p0(ptr [[COPY:%[0-9]+]], ptr [[ARGS]])
+// IR: va_arg ptr [[ARGS]], ptr
+// IR: va_arg ptr [[COPY]], ptr
+// IR: call void @llvm.va_end.p0(ptr [[COPY]])
+// IR: call void @llvm.va_end.p0(ptr [[ARGS]])
+// IR-LABEL: define{{.*}} i32 @call_variadic(ptr {{.*}})
+// IR: call i32 (i32, ...) @variadic(i32 noundef 2, i32 noundef 5, ptr {{.*}})
+
+#ifdef INVALID_VARARGS
+struct word_record {
+  int value;
+};
+
+void invalid_va_arg(va_list args) {
+  (void)va_arg(args, long long); // expected-error {{RD32I variadic arguments require a 32-bit integer or pointer type}}
+  (void)va_arg(args, double); // expected-error {{RD32I variadic arguments require a 32-bit integer or pointer type}}
+  (void)va_arg(args, struct word_record); // expected-error {{RD32I variadic arguments require a 32-bit integer or pointer type}}
+}
+
+void invalid_ellipsis(struct word_record record) {
+  variadic(1, 0LL); // expected-error {{RD32I variadic arguments require a 32-bit integer or pointer type, but 'long long' was specified}}
+  variadic(1, 0.0f); // expected-error {{RD32I variadic arguments require a 32-bit integer or pointer type, but 'double' was specified}}
+  variadic(1, record); // expected-error {{RD32I variadic arguments require a 32-bit integer or pointer type, but 'struct word_record' was specified}}
+}
+#endif

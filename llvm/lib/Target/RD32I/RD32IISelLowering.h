@@ -29,6 +29,8 @@ public:
   explicit RD32ITargetLowering(const RD32ITargetMachine &TM,
                                const RD32ISubtarget &STI);
 
+  SDValue LowerOperation(SDValue Op, SelectionDAG &DAG) const override;
+
   SDValue LowerFormalArguments(SDValue Chain, CallingConv::ID CallConv,
                                bool IsVarArg,
                                const SmallVectorImpl<ISD::InputArg> &Ins,
