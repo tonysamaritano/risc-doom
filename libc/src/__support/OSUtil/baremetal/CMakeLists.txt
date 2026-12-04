@@ -1,11 +1,20 @@
+add_header_library(
+  io
+  HDRS
+    io.h
+  DEPENDS
+    libc.include.llvm-libc-types.size_t
+    libc.include.llvm-libc-types.ssize_t
+    libc.src.__support.CPP.string_view
+    libc.src.__support.macros.config
+)
+
 add_object_library(
   baremetal_util
   SRCS
     io.cpp
     exit.cpp
-  HDRS
-    io.h
   DEPENDS
+    .io
     libc.src.__support.common
-    libc.src.__support.CPP.string_view
 )

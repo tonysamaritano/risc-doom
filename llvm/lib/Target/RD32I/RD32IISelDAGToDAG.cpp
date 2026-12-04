@@ -40,6 +40,14 @@ void RD32IDAGToDAGISel::Select(SDNode *Node) {
   }
 
   SDLoc DL(Node);
+  if (Node->getOpcode() == ISD::GlobalAddress) {
+    auto *Address = cast<GlobalAddressSDNode>(Node);
+    SDValue Target = CurDAG->getTargetGlobalAddress(
+        Address->getGlobal(), DL, MVT::i32, Address->getOffset());
+    CurDAG->SelectNodeTo(Node, RD32I::LA, MVT::i32, Target);
+    return;
+  }
+
   if (Node->getOpcode() == ISD::FrameIndex) {
     auto *Frame = cast<FrameIndexSDNode>(Node);
     SDValue Index = CurDAG->getTargetFrameIndex(Frame->getIndex(), MVT::i32);

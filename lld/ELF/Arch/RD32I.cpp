@@ -28,6 +28,8 @@ public:
     case R_RD32I_NONE:
       return R_NONE;
     case R_RD32I_32:
+    case R_RD32I_HI20:
+    case R_RD32I_LO12:
       return R_ABS;
     case R_RD32I_32_PCREL:
     case R_RD32I_BRANCH:
@@ -48,6 +50,16 @@ public:
     case R_RD32I_32:
     case R_RD32I_32_PCREL:
       write32le(loc, val);
+      return;
+    case R_RD32I_HI20: {
+      // Account for the sign extension in the matching ADDI.
+      uint32_t hi = (static_cast<uint32_t>(val) + 0x800u) & 0xfffff000u;
+      write32le(loc, (read32le(loc) & 0xfffu) | hi);
+      return;
+    }
+    case R_RD32I_LO12:
+      write32le(loc, (read32le(loc) & 0xfffffu) |
+                         (static_cast<uint32_t>(val) << 20));
       return;
     case R_RD32I_BRANCH:
     case R_RD32I_JAL: {

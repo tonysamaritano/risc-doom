@@ -61,20 +61,35 @@ int call_variadic(const int *word) {
 // IR-LABEL: define{{.*}} i32 @call_variadic(ptr {{.*}})
 // IR: call i32 (i32, ...) @variadic(i32 noundef 2, i32 noundef 5, ptr {{.*}})
 
+long long wide_variadic(int count, ...) {
+  va_list args;
+  va_start(args, count);
+  long long value = va_arg(args, long long);
+  va_end(args);
+  return value;
+}
+
+long long call_wide_variadic(long long value) {
+  return wide_variadic(1, value);
+}
+
+// IR-LABEL: define{{.*}} i64 @wide_variadic(i32 {{.*}}, ...)
+// IR: va_arg ptr {{.*}}, i64
+// IR-LABEL: define{{.*}} i64 @call_wide_variadic(i64 {{.*}})
+// IR: call i64 (i32, ...) @wide_variadic(i32 noundef 1, i64 {{.*}})
+
 #ifdef INVALID_VARARGS
 struct word_record {
   int value;
 };
 
 void invalid_va_arg(va_list args) {
-  (void)va_arg(args, long long); // expected-error {{RD32I variadic arguments require a 32-bit integer or pointer type}}
-  (void)va_arg(args, double); // expected-error {{RD32I variadic arguments require a 32-bit integer or pointer type}}
-  (void)va_arg(args, struct word_record); // expected-error {{RD32I variadic arguments require a 32-bit integer or pointer type}}
+  (void)va_arg(args, double); // expected-error {{RD32I variadic arguments require a 32-bit or 64-bit integer or pointer type}}
+  (void)va_arg(args, struct word_record); // expected-error {{RD32I variadic arguments require a 32-bit or 64-bit integer or pointer type}}
 }
 
 void invalid_ellipsis(struct word_record record) {
-  variadic(1, 0LL); // expected-error {{RD32I variadic arguments require a 32-bit integer or pointer type, but 'long long' was specified}}
-  variadic(1, 0.0f); // expected-error {{RD32I variadic arguments require a 32-bit integer or pointer type, but 'double' was specified}}
-  variadic(1, record); // expected-error {{RD32I variadic arguments require a 32-bit integer or pointer type, but 'struct word_record' was specified}}
+  variadic(1, 0.0f); // expected-error {{RD32I variadic arguments require a 32-bit or 64-bit integer or pointer type, but 'double' was specified}}
+  variadic(1, record); // expected-error {{RD32I variadic arguments require a 32-bit or 64-bit integer or pointer type, but 'struct word_record' was specified}}
 }
 #endif

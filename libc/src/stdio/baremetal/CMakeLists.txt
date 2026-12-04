@@ -21,7 +21,7 @@ add_header_library(
     libc.src.__support.CPP.limits
     libc.src.__support.CPP.string_view
     libc.src.__support.libc_errno
-    libc.src.__support.OSUtil.osutil
+    libc.src.__support.OSUtil.baremetal.io
     libc.src.stdio.printf_core.printf_main
     libc.src.stdio.printf_core.writer
     libc.src.stdio.printf_core.error_mapper
@@ -311,6 +311,7 @@ add_entrypoint_object(
     ../stdout.h
   DEPENDS
     libc.hdr.types.FILE
+    libc.src.__support.OSUtil.baremetal.io
 )
 
 add_entrypoint_object(

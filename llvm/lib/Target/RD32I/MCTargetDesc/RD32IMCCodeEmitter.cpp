@@ -12,6 +12,7 @@
 #include "llvm/MC/MCCodeEmitter.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCInst.h"
+#include "llvm/MC/MCInstBuilder.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/Support/EndianStream.h"
 
@@ -36,6 +37,31 @@ class RD32IMCCodeEmitter : public MCCodeEmitter {
   uint64_t getBinaryCodeForInstr(const MCInst &Inst,
                                  SmallVectorImpl<MCFixup> &Fixups,
                                  const MCSubtargetInfo &STI) const;
+
+  void encodeLoadAddress(const MCInst &Inst, SmallVectorImpl<char> &CB,
+                         SmallVectorImpl<MCFixup> &Fixups,
+                         const MCSubtargetInfo &STI) const {
+    MCRegister Dest = Inst.getOperand(0).getReg();
+    const MCOperand &Address = Inst.getOperand(1);
+    uint32_t Value = 0;
+    if (Address.isImm()) {
+      Value = Address.getImm();
+    } else {
+      Fixups.push_back(MCFixup::create(0, Address.getExpr(),
+                                      RD32I::fixup_rd32i_hi20));
+      Fixups.push_back(MCFixup::create(4, Address.getExpr(),
+                                      RD32I::fixup_rd32i_lo12));
+    }
+
+    encodeInstruction(
+        MCInstBuilder(RD32I::LUI).addReg(Dest).addImm((Value + 0x800u) >> 12),
+        CB, Fixups, STI);
+    encodeInstruction(MCInstBuilder(RD32I::ADDI)
+                          .addReg(Dest)
+                          .addReg(Dest)
+                          .addImm(Value & 0xfff),
+                      CB, Fixups, STI);
+  }
 
   uint32_t getMachineOpValue(const MCInst &Inst, const MCOperand &Operand,
                              SmallVectorImpl<MCFixup> &,
@@ -66,6 +92,10 @@ public:
   void encodeInstruction(const MCInst &Inst, SmallVectorImpl<char> &CB,
                          SmallVectorImpl<MCFixup> &Fixups,
                          const MCSubtargetInfo &STI) const override {
+    if (Inst.getOpcode() == RD32I::LA) {
+      encodeLoadAddress(Inst, CB, Fixups, STI);
+      return;
+    }
     support::endian::write(
         CB, static_cast<uint32_t>(getBinaryCodeForInstr(Inst, Fixups, STI)),
         llvm::endianness::little);

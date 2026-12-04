@@ -165,6 +165,27 @@ def : Pat<(and GPR:$src, simm12:$mask), (ANDI GPR:$src, simm12:$mask)>;
 def : Pat<(shl GPR:$src, uimm5:$shift), (SLLI GPR:$src, uimm5:$shift)>;
 def : Pat<(shl GPR:$src, GPR:$shift), (SLL GPR:$src, GPR:$shift)>;
 
+def : Pat<(sub GPR:$a, GPR:$b), (SUB GPR:$a, GPR:$b)>;
+def : Pat<(and GPR:$a, GPR:$b), (AND GPR:$a, GPR:$b)>;
+def : Pat<(or GPR:$a, GPR:$b), (OR GPR:$a, GPR:$b)>;
+def : Pat<(xor GPR:$a, GPR:$b), (XOR GPR:$a, GPR:$b)>;
+def : Pat<(srl GPR:$a, GPR:$b), (SRL GPR:$a, GPR:$b)>;
+def : Pat<(sra GPR:$a, GPR:$b), (SRA GPR:$a, GPR:$b)>;
+def : Pat<(or GPR:$a, simm12:$b), (ORI GPR:$a, simm12:$b)>;
+def : Pat<(xor GPR:$a, simm12:$b), (XORI GPR:$a, simm12:$b)>;
+def : Pat<(srl GPR:$a, uimm5:$b), (SRLI GPR:$a, uimm5:$b)>;
+def : Pat<(sra GPR:$a, uimm5:$b), (SRAI GPR:$a, uimm5:$b)>;
+def : Pat<(setlt GPR:$a, GPR:$b), (SLT GPR:$a, GPR:$b)>;
+def : Pat<(setgt GPR:$a, GPR:$b), (SLT GPR:$b, GPR:$a)>;
+def : Pat<(setult GPR:$a, GPR:$b), (SLTU GPR:$a, GPR:$b)>;
+def : Pat<(setugt GPR:$a, GPR:$b), (SLTU GPR:$b, GPR:$a)>;
+def : Pat<(setge GPR:$a, GPR:$b), (XORI (SLT GPR:$a, GPR:$b), 1)>;
+def : Pat<(setle GPR:$a, GPR:$b), (XORI (SLT GPR:$b, GPR:$a), 1)>;
+def : Pat<(setuge GPR:$a, GPR:$b), (XORI (SLTU GPR:$a, GPR:$b), 1)>;
+def : Pat<(setule GPR:$a, GPR:$b), (XORI (SLTU GPR:$b, GPR:$a), 1)>;
+def : Pat<(setne GPR:$a, GPR:$b), (SLTU R0, (XOR GPR:$a, GPR:$b))>;
+def : Pat<(seteq GPR:$a, GPR:$b), (XORI (SLTU R0, (XOR GPR:$a, GPR:$b)), 1)>;
+
 class RD32IUpper<bits<6> family, Operand immType, string mnemonic>
     : RD32IEncoding<family, (outs GPR:$rd), (ins immType:$imm),
                     mnemonic#"\t$rd, $imm"> {
@@ -214,6 +235,11 @@ def SW : RD32IStore<2, "sw">;
 def : Pat<(i32 (sextloadi8 AddrRegImm:$addr)), (LB AddrRegImm:$addr)>;
 def : Pat<(i32 (zextloadi8 AddrRegImm:$addr)), (LBU AddrRegImm:$addr)>;
 def : Pat<(i32 (extloadi8 AddrRegImm:$addr)), (LBU AddrRegImm:$addr)>;
+def : Pat<(i32 (sextloadi16 AddrRegImm:$addr)), (LH AddrRegImm:$addr)>;
+def : Pat<(i32 (zextloadi16 AddrRegImm:$addr)), (LHU AddrRegImm:$addr)>;
+def : Pat<(i32 (extloadi16 AddrRegImm:$addr)), (LHU AddrRegImm:$addr)>;
+def : Pat<(truncstorei8 GPR:$src, AddrRegImm:$addr), (SB GPR:$src, AddrRegImm:$addr)>;
+def : Pat<(truncstorei16 GPR:$src, AddrRegImm:$addr), (SH GPR:$src, AddrRegImm:$addr)>;
 def : Pat<(i32 (load AddrRegImm:$addr)), (LW AddrRegImm:$addr)>;
 def : Pat<(store (i32 GPR:$src), AddrRegImm:$addr),
           (SW GPR:$src, AddrRegImm:$addr)>;
@@ -276,15 +302,14 @@ def PseudoRET : RD32IInst<(outs), (ins), ""> {
   let Pattern = [(rd32i_ret_glue)];
 }
 
-def PseudoCALL : RD32IInst<(outs), (ins i32imm:$target), ""> {
-  let isCodeGenOnly = 1;
-  let isPseudo = 1;
-  let isCall = 1;
-  let Defs = [R1];
-  let Uses = [R2];
+let isCodeGenOnly = 1, isPseudo = 1, isCall = 1, Defs = [R1], Uses = [R2] in {
+  def PseudoCALL : RD32IInst<(outs), (ins i32imm:$target), "">;
+  def PseudoCALLReg : RD32IInst<(outs), (ins GPR:$target), "">;
 }
 
 def : Pat<(rd32i_call tglobaladdr:$target), (PseudoCALL tglobaladdr:$target)>;
+def : Pat<(rd32i_call texternalsym:$target), (PseudoCALL texternalsym:$target)>;
+def : Pat<(rd32i_call GPR:$target), (PseudoCALLReg GPR:$target)>;
 
 let isCodeGenOnly = 1, isPseudo = 1, Size = 0, Defs = [R2], Uses = [R2] in {
   def ADJCALLSTACKDOWN : RD32IInst<(outs), (ins i32imm:$amt1, i32imm:$amt2), ""> {
@@ -332,6 +357,19 @@ def TRET : RD32ICSR<2, (outs), (ins), "tret"> {
 
 def LI : RD32IInst<(outs GPR:$rd), (ins LiImm:$imm), "li\t$rd, $imm"> {
   let isPseudo = 1;
+}
+
+def AddressAsmOperand : RD32IImmAsmOperand<"Address"> {
+  let ParserMethod = "parseImmediate";
+}
+
+def Address : Operand<i32> {
+  let ParserMatchClass = AddressAsmOperand;
+}
+
+def LA : RD32IInst<(outs GPR:$rd), (ins Address:$addr), "la\t$rd, $addr"> {
+  let isPseudo = 1;
+  let Size = 8;
 }
 
 def : InstAlias<"not $rd, $rs1", (XORI GPR:$rd, GPR:$rs1, -1), 0>;

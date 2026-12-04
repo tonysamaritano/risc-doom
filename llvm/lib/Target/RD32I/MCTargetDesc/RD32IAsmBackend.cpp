@@ -54,6 +54,10 @@ public:
       return {"fixup_rd32i_branch", 25, 7, 0};
     case RD32I::fixup_rd32i_jal:
       return {"fixup_rd32i_jal", 12, 20, 0};
+    case RD32I::fixup_rd32i_hi20:
+      return {"fixup_rd32i_hi20", 12, 20, 0};
+    case RD32I::fixup_rd32i_lo12:
+      return {"fixup_rd32i_lo12", 20, 12, 0};
     default:
       return MCAsmBackend::getFixupKindInfo(Kind);
     }
@@ -77,13 +81,15 @@ public:
     const MCFixupKind Kind = Fixup.getKind();
     const bool IsControlTransfer =
         Kind == RD32I::fixup_rd32i_branch || Kind == RD32I::fixup_rd32i_jal;
+    const bool IsAddress =
+        Kind == RD32I::fixup_rd32i_hi20 || Kind == RD32I::fixup_rd32i_lo12;
     if (!IsResolved) {
-      if (!IsControlTransfer && Kind != FK_Data_4) {
+      if (!IsControlTransfer && !IsAddress && Kind != FK_Data_4) {
         getContext().reportError(Fixup.getLoc(),
                                  "unsupported RD32I relocation");
         return;
       }
-      if (IsControlTransfer && Target.getSubSym()) {
+      if ((IsControlTransfer || IsAddress) && Target.getSubSym()) {
         getContext().reportError(Fixup.getLoc(),
                                  "expected a symbol with an optional addend");
         return;
@@ -100,6 +106,16 @@ public:
       const uint32_t Bits = Kind == RD32I::fixup_rd32i_branch
                                 ? ((Field & 0x1f) << 7) | ((Field >> 5) << 25)
                                 : Field << 12;
+      const uint32_t Inst = support::endian::read32le(Data);
+      support::endian::write32le(Data, Inst | Bits);
+      return;
+    }
+
+    if (IsAddress) {
+      const uint32_t Address = Value;
+      const uint32_t Bits = Kind == RD32I::fixup_rd32i_hi20
+                                ? (Address + 0x800u) & 0xfffff000u
+                                : Address << 20;
       const uint32_t Inst = support::endian::read32le(Data);
       support::endian::write32le(Data, Inst | Bits);
       return;

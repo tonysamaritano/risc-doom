@@ -1,4 +1,9 @@
 set(TARGET_LIBC_ENTRYPOINTS
+    libc.src.errno.errno
+    libc.src.stdio.printf
+    libc.src.stdio.stdout
+    libc.src.string.memcpy
+    libc.src.string.memset
     libc.src.string.strlen
 )
 

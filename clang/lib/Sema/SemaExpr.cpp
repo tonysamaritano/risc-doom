@@ -1065,8 +1065,12 @@ void Sema::checkVariadicArgument(const Expr *E, VariadicCallType CT) {
 }
 
 static bool isRD32IVariadicArgumentType(ASTContext &Ctx, QualType Ty) {
-  return Ty->isPointerType() || Ty->isNullPtrType() ||
-         (Ty->isIntegralOrEnumerationType() && Ctx.getIntWidth(Ty) == 32);
+  if (Ty->isPointerType() || Ty->isNullPtrType())
+    return true;
+  if (!Ty->isIntegralOrEnumerationType())
+    return false;
+  unsigned Width = Ctx.getIntWidth(Ty);
+  return Width == 32 || Width == 64;
 }
 
 ExprResult Sema::DefaultVariadicArgumentPromotion(Expr *E, VariadicCallType CT,

@@ -12,6 +12,7 @@
 #include "RD32IMachineFunctionInfo.h"
 #include "RD32ISubtarget.h"
 #include "RD32ITargetMachine.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/CodeGen/CallingConvLower.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -35,28 +36,48 @@ RD32ITargetLowering::RD32ITargetLowering(const RD32ITargetMachine &TM,
   setOperationAction(ISD::VASTART, MVT::Other, Custom);
   setOperationAction({ISD::VAARG, ISD::VACOPY, ISD::VAEND}, MVT::Other, Expand);
   setMinStackArgumentAlignment(Align(4));
+  setOperationAction(ISD::SELECT_CC, MVT::i32, Expand);
+  setOperationAction(ISD::SELECT, MVT::i32, Custom);
+  setOperationAction({ISD::MUL, ISD::UDIV, ISD::SDIV, ISD::UREM, ISD::SREM},
+                     MVT::i32, LibCall);
+  setOperationAction({ISD::MULHU, ISD::MULHS, ISD::SMUL_LOHI, ISD::UMUL_LOHI,
+                      ISD::CTPOP, ISD::CTLZ, ISD::CTTZ,
+                      ISD::ROTL, ISD::ROTR, ISD::BSWAP, ISD::SMIN, ISD::SMAX,
+                      ISD::UMIN, ISD::UMAX, ISD::ABS}, MVT::i32, Expand);
+  for (MVT VT : {MVT::i1, MVT::i8, MVT::i16})
+    setOperationAction(ISD::SIGN_EXTEND_INREG, VT, Expand);
+  setOperationAction({ISD::SHL_PARTS, ISD::SRL_PARTS, ISD::SRA_PARTS},
+                     MVT::i32, Custom);
+  setMinimumJumpTableEntries(UINT_MAX);
   setBooleanContents(ZeroOrOneBooleanContent);
   setStackPointerRegisterToSaveRestore(RD32I::R2);
   setMinFunctionAlignment(Align(4));
   setPrefFunctionAlignment(Align(4));
 }
 
-static bool isWordScalar(const Type &Ty) {
-  return Ty.isIntegerTy(32) || Ty.isPointerTy();
+static bool isVariadicScalar(const Type &Ty) {
+  return Ty.isIntegerTy(32) || Ty.isIntegerTy(64) || Ty.isPointerTy();
+}
+
+static bool isIntegerABIScalar(const Type &Ty) {
+  return isVariadicScalar(Ty) || Ty.isIntegerTy(1) || Ty.isIntegerTy(8) ||
+         Ty.isIntegerTy(16);
 }
 
 static void checkCallingConvention(CallingConv::ID CallConv,
                                    const Type &ReturnType) {
-  if (CallConv != CallingConv::C)
-    reportFatalUsageError("RD32I supports only the C calling convention");
-  if (!ReturnType.isVoidTy() && !isWordScalar(ReturnType))
-    reportFatalUsageError("RD32I supports only i32, pointer, and void returns");
+  if (CallConv != CallingConv::C && CallConv != CallingConv::Fast)
+    reportFatalUsageError(
+        "RD32I supports only the C and fast calling conventions");
+  if (!ReturnType.isVoidTy() && !isIntegerABIScalar(ReturnType))
+    reportFatalUsageError(
+        "RD32I supports only integer, pointer, and void returns");
 }
 
 static void checkArgumentFlags(const ISD::ArgFlagsTy &Flags) {
-  if (Flags.isSRet() || Flags.isByVal() || Flags.isByRef() ||
-      Flags.isInAlloca() || Flags.isPreallocated() || Flags.isNest() ||
-      Flags.isSwiftSelf() || Flags.isSwiftAsync() || Flags.isSwiftError())
+  if (Flags.isByRef() || Flags.isInAlloca() || Flags.isPreallocated() ||
+      Flags.isNest() || Flags.isSwiftSelf() || Flags.isSwiftAsync() ||
+      Flags.isSwiftError())
     reportFatalUsageError("RD32I does not support special argument passing");
 }
 
@@ -69,13 +90,14 @@ SDValue RD32ITargetLowering::LowerFormalArguments(
   checkCallingConvention(CallConv, *F.getReturnType());
 
   for (const Argument &Arg : F.args())
-    if (!isWordScalar(*Arg.getType()))
-      reportFatalUsageError("RD32I supports only i32 and pointer arguments");
+    if (!isIntegerABIScalar(*Arg.getType()))
+      reportFatalUsageError("RD32I supports only integer and pointer arguments");
 
   // Validate va_arg before DAG type legalization can split or promote it.
   for (const Instruction &I : instructions(F))
-    if (isa<VAArgInst>(I) && !isWordScalar(*I.getType()))
-      reportFatalUsageError("RD32I supports only i32 and pointer va_arg types");
+    if (isa<VAArgInst>(I) && !isVariadicScalar(*I.getType()))
+      reportFatalUsageError(
+          "RD32I supports only i32, i64, and pointer va_arg types");
 
   for (const ISD::InputArg &Arg : Ins)
     checkArgumentFlags(Arg.Flags);
@@ -135,6 +157,22 @@ SDValue RD32ITargetLowering::LowerFormalArguments(
 
 SDValue RD32ITargetLowering::LowerOperation(SDValue Op,
                                             SelectionDAG &DAG) const {
+  if (Op.getOpcode() == ISD::SHL_PARTS || Op.getOpcode() == ISD::SRL_PARTS ||
+      Op.getOpcode() == ISD::SRA_PARTS) {
+    SDValue Lo, Hi;
+    expandShiftParts(Op.getNode(), Lo, Hi, DAG);
+    return DAG.getMergeValues({Lo, Hi}, SDLoc(Op));
+  }
+  if (Op.getOpcode() == ISD::SELECT) {
+    // Turn a boolean into a word mask and select the differing bits.
+    SDLoc DL(Op);
+    SDValue Cond = DAG.getZExtOrTrunc(Op.getOperand(0), DL, MVT::i32);
+    SDValue Mask = DAG.getNegative(Cond, DL, MVT::i32);
+    SDValue Diff = DAG.getNode(ISD::XOR, DL, MVT::i32, Op.getOperand(1),
+                               Op.getOperand(2));
+    return DAG.getNode(ISD::XOR, DL, MVT::i32, Op.getOperand(2),
+                       DAG.getNode(ISD::AND, DL, MVT::i32, Mask, Diff));
+  }
   assert(Op.getOpcode() == ISD::VASTART && "Unexpected custom lowering");
   const auto &MF = DAG.getMachineFunction();
   int FI = MF.getInfo<RD32IMachineFunctionInfo>()->VarArgsFrameIndex;
@@ -150,20 +188,23 @@ RD32ITargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
                                  const SmallVectorImpl<ISD::OutputArg> &Outs,
                                  const SmallVectorImpl<SDValue> &OutVals,
                                  const SDLoc &DL, SelectionDAG &DAG) const {
-  SmallVector<CCValAssign, 1> RetLocs;
+  SmallVector<CCValAssign, 2> RetLocs;
   CCState CCInfo(CallConv, IsVarArg, DAG.getMachineFunction(), RetLocs,
                  *DAG.getContext());
   CCInfo.AnalyzeReturn(Outs, RetCC_RD32I);
 
-  if (RetLocs.empty())
-    return DAG.getNode(RD32IISD::RET_GLUE, DL, MVT::Other, Chain);
-
-  const CCValAssign &RetLoc = RetLocs.front();
-  SDValue Copy = DAG.getCopyToReg(Chain, DL, RetLoc.getLocReg(),
-                                  OutVals.front(), SDValue());
-  SDValue RetReg = DAG.getRegister(RetLoc.getLocReg(), RetLoc.getLocVT());
-  return DAG.getNode(RD32IISD::RET_GLUE, DL, MVT::Other, Copy, RetReg,
-                     Copy.getValue(1));
+  SmallVector<SDValue, 4> RetOps = {Chain};
+  SDValue Glue;
+  for (const CCValAssign &Loc : RetLocs) {
+    MCRegister Reg = Loc.getLocReg();
+    Chain = DAG.getCopyToReg(Chain, DL, Reg, OutVals[Loc.getValNo()], Glue);
+    Glue = Chain.getValue(1);
+    RetOps.push_back(DAG.getRegister(Reg, Loc.getLocVT()));
+  }
+  RetOps[0] = Chain;
+  if (Glue)
+    RetOps.push_back(Glue);
+  return DAG.getNode(RD32IISD::RET_GLUE, DL, MVT::Other, RetOps);
 }
 
 SDValue RD32ITargetLowering::LowerCall(CallLoweringInfo &CLI,
@@ -175,14 +216,14 @@ SDValue RD32ITargetLowering::LowerCall(CallLoweringInfo &CLI,
     reportFatalUsageError("RD32I does not support exception-handling calls");
   CLI.IsTailCall = false;
 
-  const auto *Callee = dyn_cast<GlobalAddressSDNode>(CLI.Callee);
-  if (!Callee || Callee->getOffset() != 0 ||
-      !isa<Function>(Callee->getGlobal()))
-    reportFatalUsageError("RD32I supports only direct function calls");
-
-  for (const ArgListEntry &Arg : CLI.Args)
-    if (!isWordScalar(*Arg.OrigTy))
-      reportFatalUsageError("RD32I supports only i32 and pointer arguments");
+  for (const auto &[Index, Arg] : enumerate(CLI.Args)) {
+    bool IsVariadic = CLI.IsVarArg && Index >= CLI.NumFixedArgs;
+    if (IsVariadic && !isVariadicScalar(*Arg.OrigTy))
+      reportFatalUsageError(
+          "RD32I supports only i32, i64, and pointer variadic arguments");
+    if (!isIntegerABIScalar(*Arg.OrigTy))
+      reportFatalUsageError("RD32I supports only integer and pointer arguments");
+  }
 
   for (const ISD::OutputArg &Arg : CLI.Outs)
     checkArgumentFlags(Arg.Flags);
@@ -194,10 +235,44 @@ SDValue RD32ITargetLowering::LowerCall(CallLoweringInfo &CLI,
   CCState ArgCC(CLI.CallConv, CLI.IsVarArg, MF, ArgLocs, *DAG.getContext());
   ArgCC.AnalyzeCallOperands(CLI.Outs, CC_RD32I);
 
+  // Like sret, a byval parameter passes a pointer in an ordinary argument
+  // slot. Give the callee a private copy of the byval object in our frame.
+  SDValue Chain = CLI.Chain;
+  auto ArgValues = CLI.OutVals;
+  MachineFrameInfo &MFI = MF.getFrameInfo();
+  Align StackAlign = MF.getSubtarget().getFrameLowering()->getStackAlign();
+  for (const auto &[Index, Arg] : enumerate(CLI.Outs)) {
+    if (!Arg.Flags.isByVal())
+      continue;
+    unsigned Size = Arg.Flags.getByValSize();
+    Align Alignment = Arg.Flags.getNonZeroByValAlign();
+    if (Alignment > StackAlign)
+      reportFatalUsageError(
+          "RD32I does not support over-aligned byval arguments");
+    int FI = MFI.CreateStackObject(std::max(1u, Size), Alignment,
+                                   /*isSpillSlot=*/false);
+    SDValue Copy = DAG.getFrameIndex(FI, MVT::i32);
+    Chain = DAG.getMemcpy(Chain, DL, Copy, ArgValues[Index],
+                          DAG.getConstant(Size, DL, MVT::i32), Alignment,
+                          Alignment, /*IsVolatile=*/false,
+                          /*AlwaysInline=*/true, /*CI=*/nullptr,
+                          /*OverrideTailCall=*/false,
+                          MachinePointerInfo::getFixedStack(MF, FI),
+                          MachinePointerInfo());
+    ArgValues[Index] = Copy;
+  }
+
   uint64_t StackBytes = ArgCC.getStackSize();
-  SDValue Target =
-      DAG.getTargetGlobalAddress(Callee->getGlobal(), DL, MVT::i32);
-  SDValue Chain = DAG.getCALLSEQ_START(CLI.Chain, StackBytes, 0, DL);
+  SDValue Target = CLI.Callee;
+  if (const auto *Callee = dyn_cast<GlobalAddressSDNode>(Target)) {
+    const GlobalValue *Symbol = Callee->getGlobal();
+    if (Callee->getOffset() != 0 || !Symbol->getValueType()->isFunctionTy())
+      reportFatalUsageError("RD32I direct calls require a function symbol");
+    Target = DAG.getTargetGlobalAddress(Symbol, DL, MVT::i32);
+  } else if (const auto *Callee = dyn_cast<ExternalSymbolSDNode>(Target)) {
+    Target = DAG.getTargetExternalSymbol(Callee->getSymbol(), MVT::i32);
+  }
+  Chain = DAG.getCALLSEQ_START(Chain, StackBytes, 0, DL);
 
   if (StackBytes != 0) {
     SDValue Stack = DAG.getCopyFromReg(Chain, DL, RD32I::R2, MVT::i32);
@@ -208,7 +283,7 @@ SDValue RD32ITargetLowering::LowerCall(CallLoweringInfo &CLI,
       int64_t Offset = ArgLoc.getLocMemOffset();
       SDValue Address = DAG.getNode(ISD::ADD, DL, MVT::i32, Stack,
                                     DAG.getIntPtrConstant(Offset, DL));
-      Stores.push_back(DAG.getStore(Chain, DL, CLI.OutVals[ArgLoc.getValNo()],
+      Stores.push_back(DAG.getStore(Chain, DL, ArgValues[ArgLoc.getValNo()],
                                     Address,
                                     MachinePointerInfo::getStack(MF, Offset)));
     }
@@ -226,7 +301,7 @@ SDValue RD32ITargetLowering::LowerCall(CallLoweringInfo &CLI,
     if (!ArgLoc.isRegLoc())
       continue;
     MCRegister Reg = ArgLoc.getLocReg();
-    SDValue ArgValue = CLI.OutVals[ArgLoc.getValNo()];
+    SDValue ArgValue = ArgValues[ArgLoc.getValNo()];
     Chain = DAG.getCopyToReg(Chain, DL, Reg, ArgValue, Glue);
     Glue = Chain.getValue(1);
     CallOps.push_back(DAG.getRegister(Reg, ArgLoc.getLocVT()));
@@ -239,15 +314,16 @@ SDValue RD32ITargetLowering::LowerCall(CallLoweringInfo &CLI,
                              DAG.getVTList(MVT::Other, MVT::Glue), CallOps);
   Chain = DAG.getCALLSEQ_END(Call, StackBytes, 0, Call.getValue(1), DL);
 
-  SmallVector<CCValAssign, 1> RetLocs;
+  SmallVector<CCValAssign, 2> RetLocs;
   CCState RetCC(CLI.CallConv, CLI.IsVarArg, MF, RetLocs, *DAG.getContext());
   RetCC.AnalyzeCallResult(CLI.Ins, RetCC_RD32I);
-  if (RetLocs.empty())
-    return Chain;
-
-  const CCValAssign &RetLoc = RetLocs.front();
-  SDValue Result = DAG.getCopyFromReg(Chain, DL, RetLoc.getLocReg(),
-                                      RetLoc.getLocVT(), Chain.getValue(1));
-  InVals.push_back(Result);
-  return Result.getValue(1);
+  Glue = Chain.getValue(1);
+  for (const CCValAssign &Loc : RetLocs) {
+    SDValue Result = DAG.getCopyFromReg(Chain, DL, Loc.getLocReg(),
+                                       Loc.getLocVT(), Glue);
+    InVals.push_back(Result);
+    Chain = Result.getValue(1);
+    Glue = Result.getValue(2);
+  }
+  return Chain;
 }

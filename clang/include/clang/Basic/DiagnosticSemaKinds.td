@@ -11410,8 +11410,8 @@ def err_second_parameter_to_va_arg_incomplete: Error<
 def err_second_parameter_to_va_arg_abstract: Error<
   "second argument to 'va_arg' is of abstract type %0">;
 def err_rd32i_variadic_argument_type : Error<
-  "RD32I variadic arguments require a 32-bit integer or pointer type, but %0 "
-  "was specified">;
+  "RD32I variadic arguments require a 32-bit or 64-bit integer or pointer "
+  "type, but %0 was specified">;
 def warn_second_parameter_to_va_arg_not_pod : Warning<
   "second argument to 'va_arg' is of non-POD type %0">,
   InGroup<NonPODVarargs>, DefaultError;

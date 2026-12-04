@@ -1,36 +1,27 @@
 ; RUN: split-file %s %t
-; RUN: not llc -mtriple=rd32i -o /dev/null %t/wide.ll 2>&1 | FileCheck %s --check-prefix=WIDE
-; RUN: not llc -mtriple=rd32i -o /dev/null %t/byval.ll 2>&1 | FileCheck %s --check-prefix=SPECIAL
-; RUN: not llc -mtriple=rd32i -o /dev/null %t/sret.ll 2>&1 | FileCheck %s --check-prefix=SPECIAL
+; RUN: not llc -mtriple=rd32i -o /dev/null %t/float.ll 2>&1 | FileCheck %s --check-prefix=SCALAR
+; RUN: not llc -mtriple=rd32i -o /dev/null %t/byref.ll 2>&1 | FileCheck %s --check-prefix=SPECIAL
 ; RUN: not llc -mtriple=rd32i -o /dev/null %t/inalloca.ll 2>&1 | FileCheck %s --check-prefix=SPECIAL
 ; RUN: not llc -mtriple=rd32i -o /dev/null %t/preallocated.ll 2>&1 | FileCheck %s --check-prefix=SPECIAL
-; RUN: not llc -mtriple=rd32i -o /dev/null %t/indirect-call.ll 2>&1 | FileCheck %s --check-prefix=INDIRECT
 ; RUN: not llc -mtriple=rd32i -o /dev/null %t/musttail.ll 2>&1 | FileCheck %s --check-prefix=MUSTTAIL
-; RUN: not llc -mtriple=rd32i -o /dev/null %t/call-wide.ll 2>&1 | FileCheck %s --check-prefix=WIDE
-; RUN: not llc -mtriple=rd32i -o /dev/null %t/call-byval.ll 2>&1 | FileCheck %s --check-prefix=SPECIAL
-; RUN: not llc -mtriple=rd32i -o /dev/null %t/call-varargs-wide.ll 2>&1 | FileCheck %s --check-prefix=WIDE
-; RUN: not llc -mtriple=rd32i -o /dev/null %t/va-arg-wide.ll 2>&1 | FileCheck %s --check-prefix=VA-ARG
+; RUN: not llc -mtriple=rd32i -o /dev/null %t/call-float.ll 2>&1 | FileCheck %s --check-prefix=SCALAR
+; RUN: not llc -mtriple=rd32i -o /dev/null %t/call-varargs-float.ll 2>&1 | FileCheck %s --check-prefix=VARIADIC
+; RUN: not llc -mtriple=rd32i -o /dev/null %t/va-arg-float.ll 2>&1 | FileCheck %s --check-prefix=VA-ARG
 
-; WIDE: RD32I supports only i32 and pointer arguments
+; SCALAR: RD32I supports only integer and pointer arguments
 ; SPECIAL: RD32I does not support special argument passing
-; INDIRECT: RD32I supports only direct function calls
 ; MUSTTAIL: RD32I does not support musttail calls
-; VA-ARG: RD32I supports only i32 and pointer va_arg types
+; VARIADIC: RD32I supports only i32, i64, and pointer variadic arguments
+; VA-ARG: RD32I supports only i32, i64, and pointer va_arg types
 
-;--- wide.ll
-define i32 @wide_arg(i64 %x) {
-  %lo = trunc i64 %x to i32
-  ret i32 %lo
+;--- float.ll
+define i32 @float_arg(double %x) {
+  ret i32 0
 }
 
-;--- byval.ll
-define ptr @byval_arg(ptr byval({ i32 }) %arg) {
+;--- byref.ll
+define ptr @byref_arg(ptr byref({ i32 }) %arg) {
   ret ptr %arg
-}
-
-;--- sret.ll
-define void @sret_arg(ptr sret({ i32 }) %arg) {
-  ret void
 }
 
 ;--- inalloca.ll
@@ -43,13 +34,6 @@ define ptr @preallocated_arg(ptr preallocated({ i32 }) %arg) {
   ret ptr %arg
 }
 
-;--- indirect-call.ll
-define i32 @indirect_caller(ptr %callee, i32 %a, i32 %b) {
-  %x = notail call i32 %callee(i32 %a)
-  %sum = add i32 %x, %b
-  ret i32 %sum
-}
-
 ;--- musttail.ll
 declare i32 @callee(i32)
 
@@ -58,40 +42,30 @@ define i32 @musttail_caller(i32 %a) {
   ret i32 %x
 }
 
-;--- call-wide.ll
-declare void @wide_callee(i64)
+;--- call-float.ll
+declare void @float_callee(double)
 
-define void @wide_caller(i32 %a) {
-  %wide = zext i32 %a to i64
-  call void @wide_callee(i64 %wide)
+define void @float_caller() {
+  call void @float_callee(double 1.0)
   ret void
 }
 
-;--- call-byval.ll
-declare void @byval_callee(ptr byval({ i32 }))
-
-define void @byval_caller(ptr %a) {
-  call void @byval_callee(ptr byval({ i32 }) %a)
-  ret void
-}
-
-;--- call-varargs-wide.ll
+;--- call-varargs-float.ll
 declare void @varargs_callee(i32, ...)
 
 define void @varargs_caller(i32 %a) {
-  call void (i32, ...) @varargs_callee(i32 %a, i64 42)
+  call void (i32, ...) @varargs_callee(i32 %a, double 1.0)
   ret void
 }
 
-;--- va-arg-wide.ll
+;--- va-arg-float.ll
 declare void @llvm.va_start.p0(ptr)
 declare void @llvm.va_end.p0(ptr)
 
-define i32 @va_arg_wide(i32 %n, ...) {
+define void @va_arg_float(i32 %n, ...) {
   %ap = alloca ptr, align 4
   call void @llvm.va_start.p0(ptr %ap)
-  %wide = va_arg ptr %ap, i64
+  %float = va_arg ptr %ap, double
   call void @llvm.va_end.p0(ptr %ap)
-  %word = trunc i64 %wide to i32
-  ret i32 %word
+  ret void
 }

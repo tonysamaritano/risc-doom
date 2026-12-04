@@ -29,6 +29,10 @@ public:
       return ELF::R_RD32I_BRANCH;
     case RD32I::fixup_rd32i_jal:
       return ELF::R_RD32I_JAL;
+    case RD32I::fixup_rd32i_hi20:
+      return ELF::R_RD32I_HI20;
+    case RD32I::fixup_rd32i_lo12:
+      return ELF::R_RD32I_LO12;
     default:
       llvm_unreachable("Unsupported RD32I relocation");
     }

@@ -3087,6 +3087,19 @@ def RISCVSystemLibrary
            DefaultSafeStackGlobals)>;
 
 //===----------------------------------------------------------------------===//
+// RD32I Runtime Libcalls
+//===----------------------------------------------------------------------===//
+
+def isRD32I : RuntimeLibcallPredicate<"TT.getArch() == Triple::rd32i">;
+
+def RD32ISystemLibrary
+    : SystemRuntimeLibrary<isRD32I,
+      (add memcpy, memmove, memset,
+           __mulsi3, __divsi3, __udivsi3, __modsi3, __umodsi3,
+           __muldi3, __divdi3, __udivdi3, __moddi3, __umoddi3,
+           __ashldi3, __lshrdi3, __ashrdi3)>;
+
+//===----------------------------------------------------------------------===//
 // SPARC Runtime Libcalls
 //===----------------------------------------------------------------------===//
 

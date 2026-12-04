@@ -18,6 +18,8 @@ namespace RD32I {
 enum Fixups {
   fixup_rd32i_branch = FirstTargetFixupKind,
   fixup_rd32i_jal,
+  fixup_rd32i_hi20,
+  fixup_rd32i_lo12,
 };
 
 // Convert a signed byte displacement to the instruction's halfword field.

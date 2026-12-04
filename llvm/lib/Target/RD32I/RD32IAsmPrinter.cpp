@@ -43,10 +43,20 @@ INITIALIZE_PASS(RD32IAsmPrinter, "rd32i-asm-printer", "RD32I Assembly Printer",
 void RD32IAsmPrinter::emitInstruction(const MachineInstr *MI) {
   if (MI->getOpcode() == RD32I::PseudoCALL) {
     const MachineOperand &Target = MI->getOperand(0);
-    const MCExpr *Expr =
-        MCSymbolRefExpr::create(getSymbol(Target.getGlobal()), OutContext);
+    const MCSymbol *Symbol =
+        Target.isGlobal() ? getSymbol(Target.getGlobal())
+                          : GetExternalSymbolSymbol(Target.getSymbolName());
+    const MCExpr *Expr = MCSymbolRefExpr::create(Symbol, OutContext);
     EmitToStreamer(*OutStreamer,
                    MCInstBuilder(RD32I::JAL).addReg(RD32I::R1).addExpr(Expr));
+    return;
+  }
+
+  if (MI->getOpcode() == RD32I::PseudoCALLReg) {
+    EmitToStreamer(*OutStreamer, MCInstBuilder(RD32I::JALR)
+                                     .addReg(RD32I::R1)
+                                     .addReg(MI->getOperand(0).getReg())
+                                     .addImm(0));
     return;
   }
 
@@ -66,7 +76,7 @@ void RD32IAsmPrinter::emitInstruction(const MachineInstr *MI) {
     return;
   }
 
-  if (MI->isPseudo())
+  if (MI->isPseudo() && MI->getOpcode() != RD32I::LA)
     reportFatalInternalError("unsupported RD32I pseudo instruction");
 
   MCInst Inst;
@@ -80,6 +90,13 @@ void RD32IAsmPrinter::emitInstruction(const MachineInstr *MI) {
     } else if (MO.isMBB()) {
       Inst.addOperand(MCOperand::createExpr(
           MCSymbolRefExpr::create(MO.getMBB()->getSymbol(), OutContext)));
+    } else if (MO.isGlobal()) {
+      const MCExpr *Expr =
+          MCSymbolRefExpr::create(getSymbol(MO.getGlobal()), OutContext);
+      if (int64_t Offset = MO.getOffset())
+        Expr = MCBinaryExpr::createAdd(
+            Expr, MCConstantExpr::create(Offset, OutContext), OutContext);
+      Inst.addOperand(MCOperand::createExpr(Expr));
     } else {
       reportFatalInternalError("unsupported RD32I machine operand");
     }

@@ -12,7 +12,7 @@
 #include "hdr/types/FILE.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/string_view.h"
-#include "src/__support/OSUtil/io.h"
+#include "src/__support/OSUtil/baremetal/io.h"
 #include "src/__support/arg_list.h"
 #include "src/__support/common.h"
 #include "src/__support/libc_errno.h"

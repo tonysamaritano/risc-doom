@@ -1,4 +1,14 @@
 {
+  "errno": {
+    "LIBC_CONF_ERRNO_MODE": {
+      "value": "LIBC_ERRNO_MODE_SHARED"
+    }
+  },
+  "printf": {
+    "LIBC_CONF_PRINTF_RUNTIME_DISPATCH": {
+      "value": false
+    }
+  },
   "codegen": {
     "LIBC_CONF_KEEP_FRAME_POINTER": {
       "value": false

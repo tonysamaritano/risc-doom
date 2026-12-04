@@ -1,4 +1,6 @@
 set(TARGET_PUBLIC_HEADERS
+    libc.include.errno
+    libc.include.stdio
     libc.include.string
     # The generated string.h includes strings.h.
     libc.include.strings

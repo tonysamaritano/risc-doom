@@ -105,6 +105,11 @@ public:
     return getConstant(Value) && (isInt<32>(Value) || isUInt<32>(Value));
   }
 
+  bool isAddress() const {
+    int64_t Value;
+    return isImm() && (!getConstant(Value) || isLiImm());
+  }
+
   bool isBranchTarget() const { return isPCRelativeTarget<13>(); }
   bool isJumpTarget() const { return isPCRelativeTarget<21>(); }
 
@@ -355,6 +360,8 @@ bool RD32IAsmParser::matchAndEmitInstruction(SMLoc Loc, unsigned &Opcode,
                              "the range [0, 1048575]");
   case Match_InvalidLiImm:
     return Error(OperandLoc, "expected a 32-bit integer constant");
+  case Match_InvalidAddress:
+    return Error(OperandLoc, "expected a symbol or a 32-bit address");
   case Match_InvalidBranchTarget:
     return Error(OperandLoc,
                  "branch displacement must be even and in the range "
