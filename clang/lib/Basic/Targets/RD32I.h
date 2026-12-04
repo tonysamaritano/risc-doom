@@ -20,7 +20,6 @@ public:
       : TargetInfo(Triple) {
     LongLongAlign = 32;
     HasMustTail = false;
-    HasFPReturn = false;
     TLSSupported = false;
     VLASupported = false;
     resetDataLayout();

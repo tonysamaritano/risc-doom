@@ -78,18 +78,35 @@ long long call_wide_variadic(long long value) {
 // IR-LABEL: define{{.*}} i64 @call_wide_variadic(i64 {{.*}})
 // IR: call i64 (i32, ...) @wide_variadic(i32 noundef 1, i64 {{.*}})
 
+double floating_variadic(int count, ...) {
+  va_list args;
+  va_start(args, count);
+  double value = va_arg(args, double);
+  va_end(args);
+  return value;
+}
+
+double promote_float(float value) {
+  return floating_variadic(1, value);
+}
+
+// IR-LABEL: define{{.*}} double @floating_variadic(i32 {{.*}}, ...)
+// IR: va_arg ptr {{.*}}, double
+// IR-LABEL: define{{.*}} double @promote_float(float {{.*}})
+// IR: [[PROMOTED:%.*]] = fpext float {{.*}} to double
+// IR: call double (i32, ...) @floating_variadic(i32 noundef 1, double noundef [[PROMOTED]])
+// OBJ: R_RD32I_JAL __extendsfdf2
+
 #ifdef INVALID_VARARGS
 struct word_record {
   int value;
 };
 
 void invalid_va_arg(va_list args) {
-  (void)va_arg(args, double); // expected-error {{RD32I variadic arguments require a 32-bit or 64-bit integer or pointer type}}
-  (void)va_arg(args, struct word_record); // expected-error {{RD32I variadic arguments require a 32-bit or 64-bit integer or pointer type}}
+  (void)va_arg(args, struct word_record); // expected-error {{RD32I variadic arguments require a 32-bit or 64-bit integer, a pointer, or a binary32 or binary64 floating-point type}}
 }
 
 void invalid_ellipsis(struct word_record record) {
-  variadic(1, 0.0f); // expected-error {{RD32I variadic arguments require a 32-bit or 64-bit integer or pointer type, but 'double' was specified}}
-  variadic(1, record); // expected-error {{RD32I variadic arguments require a 32-bit or 64-bit integer or pointer type, but 'struct word_record' was specified}}
+  variadic(1, record); // expected-error {{RD32I variadic arguments require a 32-bit or 64-bit integer, a pointer, or a binary32 or binary64 floating-point type, but 'struct word_record' was specified}}
 }
 #endif

@@ -7,8 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 def CC_RD32I : CallingConv<[
-  // The DAG splits i64 into low and high i32 parts. Assign the parts in
-  // word order, including a split between R10 and the first stack slot.
+  // The DAG softens f32 to i32 and splits i64 and softened f64 into two
+  // words, including a split between R10 and the first stack slot.
   CCIfType<[i32], CCAssignToReg<[R3, R4, R5, R6, R7, R8, R9, R10]>>,
   CCIfType<[i32], CCAssignToStack<4, 4>>
 ]>;

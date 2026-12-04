@@ -34,9 +34,12 @@ RD32ITargetLowering::RD32ITargetLowering(const RD32ITargetMachine &TM,
     : TargetLowering(TM, STI) {
   addRegisterClass(MVT::i32, &RD32I::GPRRegClass);
   computeRegisterProperties(STI.getRegisterInfo());
+  for (auto Ext : {ISD::EXTLOAD, ISD::ZEXTLOAD, ISD::SEXTLOAD})
+    setLoadExtAction(Ext, MVT::i32, MVT::i1, Promote);
   setOperationAction(ISD::BRCOND, MVT::Other, Expand);
   setOperationAction(ISD::VASTART, MVT::Other, Custom);
-  setOperationAction({ISD::VAARG, ISD::VACOPY, ISD::VAEND}, MVT::Other, Expand);
+  setOperationAction(ISD::VAARG, MVT::Other, Custom);
+  setOperationAction({ISD::VACOPY, ISD::VAEND}, MVT::Other, Expand);
   setMinStackArgumentAlignment(Align(4));
   setOperationAction(ISD::SELECT_CC, MVT::i32, Expand);
   setOperationAction(ISD::SELECT, MVT::i32, Custom);
@@ -98,10 +101,11 @@ void RD32ITargetLowering::ReplaceNodeResults(
 }
 
 static bool isVariadicScalar(const Type &Ty) {
-  return Ty.isIntegerTy(32) || Ty.isIntegerTy(64) || Ty.isPointerTy();
+  return Ty.isIntegerTy(32) || Ty.isIntegerTy(64) || Ty.isPointerTy() ||
+         Ty.isFloatTy() || Ty.isDoubleTy();
 }
 
-static bool isIntegerABIScalar(const Type &Ty) {
+static bool isABIScalar(const Type &Ty) {
   return isVariadicScalar(Ty) || Ty.isIntegerTy(1) || Ty.isIntegerTy(8) ||
          Ty.isIntegerTy(16);
 }
@@ -111,9 +115,9 @@ static void checkCallingConvention(CallingConv::ID CallConv,
   if (CallConv != CallingConv::C && CallConv != CallingConv::Fast)
     reportFatalUsageError(
         "RD32I supports only the C and fast calling conventions");
-  if (!ReturnType.isVoidTy() && !isIntegerABIScalar(ReturnType))
+  if (!ReturnType.isVoidTy() && !isABIScalar(ReturnType))
     reportFatalUsageError(
-        "RD32I supports only integer, pointer, and void returns");
+        "RD32I supports only integer, pointer, float, double, and void returns");
 }
 
 static void checkArgumentFlags(const ISD::ArgFlagsTy &Flags) {
@@ -132,14 +136,15 @@ SDValue RD32ITargetLowering::LowerFormalArguments(
   checkCallingConvention(CallConv, *F.getReturnType());
 
   for (const Argument &Arg : F.args())
-    if (!isIntegerABIScalar(*Arg.getType()))
-      reportFatalUsageError("RD32I supports only integer and pointer arguments");
+    if (!isABIScalar(*Arg.getType()))
+      reportFatalUsageError(
+          "RD32I supports only integer, pointer, float, and double arguments");
 
   // Validate va_arg before DAG type legalization can split or promote it.
   for (const Instruction &I : instructions(F))
     if (isa<VAArgInst>(I) && !isVariadicScalar(*I.getType()))
       reportFatalUsageError(
-          "RD32I supports only i32, i64, and pointer va_arg types");
+          "RD32I supports only i32, i64, pointer, float, and double va_arg types");
 
   for (const ISD::InputArg &Arg : Ins)
     checkArgumentFlags(Arg.Flags);
@@ -215,6 +220,14 @@ SDValue RD32ITargetLowering::LowerOperation(SDValue Op,
     return DAG.getNode(ISD::XOR, DL, MVT::i32, Op.getOperand(2),
                        DAG.getNode(ISD::AND, DL, MVT::i32, Mask, Diff));
   }
+  if (Op.getOpcode() == ISD::VAARG) {
+    // Type legalization splits double into two words. The variadic cursor
+    // stays word-aligned even when double has greater alignment in memory.
+    assert(Op.getValueType() == MVT::i32);
+    SDValue Word = DAG.getVAArg(MVT::i32, SDLoc(Op), Op.getOperand(0),
+                                Op.getOperand(1), Op.getOperand(2), 4);
+    return DAG.expandVAArg(Word.getNode());
+  }
   assert(Op.getOpcode() == ISD::VASTART && "Unexpected custom lowering");
   const auto &MF = DAG.getMachineFunction();
   int FI = MF.getInfo<RD32IMachineFunctionInfo>()->VarArgsFrameIndex;
@@ -262,9 +275,10 @@ SDValue RD32ITargetLowering::LowerCall(CallLoweringInfo &CLI,
     bool IsVariadic = CLI.IsVarArg && Index >= CLI.NumFixedArgs;
     if (IsVariadic && !isVariadicScalar(*Arg.OrigTy))
       reportFatalUsageError(
-          "RD32I supports only i32, i64, and pointer variadic arguments");
-    if (!isIntegerABIScalar(*Arg.OrigTy))
-      reportFatalUsageError("RD32I supports only integer and pointer arguments");
+          "RD32I supports only i32, i64, pointer, float, and double variadic arguments");
+    if (!isABIScalar(*Arg.OrigTy))
+      reportFatalUsageError(
+          "RD32I supports only integer, pointer, float, and double arguments");
   }
 
   for (const ISD::OutputArg &Arg : CLI.Outs)

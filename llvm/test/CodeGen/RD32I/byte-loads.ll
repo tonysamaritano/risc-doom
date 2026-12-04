@@ -42,3 +42,21 @@ next:
 exit:
   ret i32 %len
 }
+
+define i32 @unsigned_flag(ptr %p) {
+; CHECK-LABEL: unsigned_flag:
+; CHECK: lbu
+; CHECK: andi
+  %b = load volatile i1, ptr %p
+  %x = zext i1 %b to i32
+  ret i32 %x
+}
+define i32 @signed_flag(ptr %p) {
+; CHECK-LABEL: signed_flag:
+; CHECK: lbu
+; CHECK: andi
+; CHECK: sub
+  %b = load volatile i1, ptr %p
+  %x = sext i1 %b to i32
+  ret i32 %x
+}

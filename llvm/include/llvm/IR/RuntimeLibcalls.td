@@ -3097,7 +3097,17 @@ def RD32ISystemLibrary
       (add memcpy, memmove, memset,
            __mulsi3, __divsi3, __udivsi3, __modsi3, __umodsi3,
            __muldi3, __divdi3, __udivdi3, __moddi3, __umoddi3,
-           __ashldi3, __lshrdi3, __ashrdi3)>;
+           __ashldi3, __lshrdi3, __ashrdi3,
+           __addsf3, __adddf3, __subsf3, __subdf3, __mulsf3, __muldf3,
+           __divsf3, __divdf3, __powisf2, __powidf2,
+           __eqsf2, __eqdf2, __nesf2, __nedf2, __gesf2, __gedf2,
+           __ltsf2, __ltdf2, __lesf2, __ledf2, __gtsf2, __gtdf2,
+           __unordsf2, __unorddf2,
+           __extendsfdf2, __truncdfsf2,
+           __fixsfsi, __fixsfdi, __fixdfsi, __fixdfdi,
+           __fixunssfsi, __fixunssfdi, __fixunsdfsi, __fixunsdfdi,
+           __floatsisf, __floatsidf, __floatdisf, __floatdidf,
+           __floatunsisf, __floatunsidf, __floatundisf, __floatundidf)>;
 
 //===----------------------------------------------------------------------===//
 // SPARC Runtime Libcalls

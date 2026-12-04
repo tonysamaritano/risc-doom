@@ -1067,6 +1067,11 @@ void Sema::checkVariadicArgument(const Expr *E, VariadicCallType CT) {
 static bool isRD32IVariadicArgumentType(ASTContext &Ctx, QualType Ty) {
   if (Ty->isPointerType() || Ty->isNullPtrType())
     return true;
+  if (Ty->isRealFloatingType()) {
+    const llvm::fltSemantics &Format = Ctx.getFloatTypeSemantics(Ty);
+    return &Format == &llvm::APFloat::IEEEsingle() ||
+           &Format == &llvm::APFloat::IEEEdouble();
+  }
   if (!Ty->isIntegralOrEnumerationType())
     return false;
   unsigned Width = Ctx.getIntWidth(Ty);
