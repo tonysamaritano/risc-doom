@@ -66,8 +66,12 @@ class CSROperand<string name> : Operand<i32> {
   let PrintMethod = "printCSROperand";
 }
 
-def CSRRead : CSROperand<"CSRRead">;
-def CSRWrite : CSROperand<"CSRWrite">;
+def CSRRead : CSROperand<"CSRRead"> {
+  let DecoderMethod = "decodeCSRRead";
+}
+def CSRWrite : CSROperand<"CSRWrite"> {
+  let DecoderMethod = "decodeCSRWrite";
+}
 
 def MemAsmOperand : AsmOperandClass {
   let Name = "Mem";
@@ -348,9 +352,9 @@ class RD32ICSR<bits<3> op, dag outs, dag ins, string asmstr>
 def CSRR : RD32ICSR<0, (outs GPR:$rd), (ins CSRRead:$csr),
                     "csrr\t$rd, $csr"> {
   bits<5> rd;
-  bits<2> csr;
-  let Inst{31-22} = 0;
-  let Inst{21-20} = csr;
+  bits<3> csr;
+  let Inst{31-23} = 0;
+  let Inst{22-20} = csr;
   let Inst{19-15} = 0;
   let Inst{11-7} = rd;
 }
@@ -358,9 +362,9 @@ def CSRR : RD32ICSR<0, (outs GPR:$rd), (ins CSRRead:$csr),
 def CSRW : RD32ICSR<1, (outs), (ins CSRWrite:$csr, GPR:$rs1),
                     "csrw\t$csr, $rs1"> {
   bits<5> rs1;
-  bit csr;
-  let Inst{31-21} = 0;
-  let Inst{20} = csr;
+  bits<3> csr;
+  let Inst{31-23} = 0;
+  let Inst{22-20} = csr;
   let Inst{19-15} = rs1;
   let Inst{11-7} = 0;
 }

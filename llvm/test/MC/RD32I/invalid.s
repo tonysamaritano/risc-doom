@@ -33,10 +33,12 @@ blt r1, r2, 3
 # CHECK: :[[#@LINE+1]]:{{[0-9]+}}: error:
 jal r0, 1
 # CHECK: :[[#@LINE+1]]:{{[0-9]+}}: error:
-csrr r3, 4
+csrr r3, 5
 # CHECK: :[[#@LINE+1]]:{{[0-9]+}}: error:
 csrw trap_value, r1
 # CHECK: :[[#@LINE+1]]:{{[0-9]+}}: error:
 csrw 2, r1
+# CHECK: :[[#@LINE+1]]:{{[0-9]+}}: error:
+csrw 5, r1
 # CHECK: :[[#@LINE+1]]:{{[0-9]+}}: error:
 li r0, 0x100000000

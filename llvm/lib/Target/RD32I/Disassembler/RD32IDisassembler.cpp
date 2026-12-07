@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "MCTargetDesc/RD32ICSR.h"
 #include "MCTargetDesc/RD32IMCTargetDesc.h"
 #include "TargetInfo/RD32ITargetInfo.h"
 #include "llvm/ADT/ArrayRef.h"
@@ -67,6 +68,22 @@ static DecodeStatus decodeJumpTarget(MCInst &MI, unsigned Value,
                                      uint64_t Address,
                                      const MCDisassembler *Decoder) {
   MI.addOperand(MCOperand::createImm(2 * SignExtend32<20>(Value)));
+  return MCDisassembler::Success;
+}
+
+static DecodeStatus decodeCSRRead(MCInst &MI, unsigned Value, uint64_t Address,
+                                  const MCDisassembler *Decoder) {
+  if (!RD32I::isCSRAddress(Value))
+    return MCDisassembler::Fail;
+  MI.addOperand(MCOperand::createImm(Value));
+  return MCDisassembler::Success;
+}
+
+static DecodeStatus decodeCSRWrite(MCInst &MI, unsigned Value, uint64_t Address,
+                                   const MCDisassembler *Decoder) {
+  if (!RD32I::isWritableCSR(Value))
+    return MCDisassembler::Fail;
+  MI.addOperand(MCOperand::createImm(Value));
   return MCDisassembler::Success;
 }
 

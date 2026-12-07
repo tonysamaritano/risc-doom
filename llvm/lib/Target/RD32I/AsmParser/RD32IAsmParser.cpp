@@ -382,10 +382,10 @@ bool RD32IAsmParser::matchAndEmitInstruction(SMLoc Loc, unsigned &Opcode,
     return Error(OperandLoc, "jump displacement must be even and in the range "
                              "[-1048576, 1048574] bytes");
   case Match_InvalidCSRRead:
-    return Error(OperandLoc, "expected a CSR name or an address in [0, 3]");
+    return Error(OperandLoc, "expected a CSR name or an address in [0, 4]");
   case Match_InvalidCSRWrite:
-    return Error(OperandLoc,
-                 "expected a writable CSR (trap_vector or trap_pc)");
+    return Error(OperandLoc, "expected a writable CSR (trap_vector, trap_pc, "
+                             "or interrupt_enable)");
   case Match_InvalidMem:
     return Error(OperandLoc,
                  "expected memory operand in offset(register) form");
