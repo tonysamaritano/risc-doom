@@ -87,6 +87,11 @@ def Mem : Operand<i32> {
 }
 
 def AddrRegImm : ComplexPattern<iPTR, 2, "selectAddrRegImm">;
+def AddrRegReg : PatFrag<(ops node:$base, node:$offset),
+                         (add_like node:$base, node:$offset), [{
+  return N->hasOneUse() && !isa<ConstantSDNode>(N->getOperand(0)) &&
+         !isa<ConstantSDNode>(N->getOperand(1));
+}]>;
 
 class RD32IInst<dag outs, dag ins, string asmstr> : Instruction {
   let Namespace = "RD32I";
@@ -151,6 +156,40 @@ def DIV    : RD32IMRegALU<4, "div", sdiv>;
 def DIVU   : RD32IMRegALU<5, "divu", udiv>;
 def REM    : RD32IMRegALU<6, "rem", srem>;
 def REMU   : RD32IMRegALU<7, "remu", urem>;
+
+def D_FIXMUL : RD32IRegALU<0, 0, "d.fixmul", 49> {
+  let Predicates = [HasDFix];
+  let isCommutable = 1;
+  let Pattern = [(set GPR:$rd, (int_rd32i_d_fixmul GPR:$rs1, GPR:$rs2))];
+}
+
+def D_FIXDIV : RD32IRegALU<0, 1, "d.fixdiv", 49> {
+  let Predicates = [HasDFix];
+  let Pattern = [(set GPR:$rd, (int_rd32i_d_fixdiv GPR:$rs1, GPR:$rs2))];
+}
+
+def D_SPOT : RD32IEncoding<49, (outs GPR:$rd), (ins GPR:$rs1),
+                           "d.spot\t$rd, $rs1"> {
+  bits<5> rd;
+  bits<5> rs1;
+  let Inst{31-20} = 0;
+  let Inst{19-15} = rs1;
+  let Inst{14-12} = 2;
+  let Inst{11-7} = rd;
+  let Predicates = [HasDSpot];
+  let Pattern = [(set GPR:$rd, (int_rd32i_d_spot GPR:$rs1))];
+}
+
+let Predicates = [HasDSpot] in
+def : Pat<(or (and (srl GPR:$rs1, 4), 4032), (srl GPR:$rs1, 26)),
+          (D_SPOT GPR:$rs1)>;
+
+def D_LBUX : RD32IRegALU<0, 3, "d.lbux", 49> {
+  let Predicates = [HasDLbux];
+  let mayLoad = 1;
+  let isCommutable = 1;
+  let Pattern = [(set GPR:$rd, (int_rd32i_d_lbux GPR:$rs1, GPR:$rs2))];
+}
 
 class RD32IRegImm<bits<6> family, bits<3> op, dag ins, string asmstr>
     : RD32IEncoding<family, (outs GPR:$rd), ins, asmstr> {
@@ -253,6 +292,14 @@ class RD32IStore<bits<3> op, string mnemonic>
 def SB : RD32IStore<0, "sb">;
 def SH : RD32IStore<1, "sh">;
 def SW : RD32IStore<2, "sw">;
+
+// Try folding the register add before matching any address as base plus zero.
+let Predicates = [HasDLbux], AddedComplexity = 6 in {
+def : Pat<(i32 (zextloadi8 (AddrRegReg GPR:$base, GPR:$offset))),
+          (D_LBUX GPR:$base, GPR:$offset)>;
+def : Pat<(i32 (extloadi8 (AddrRegReg GPR:$base, GPR:$offset))),
+          (D_LBUX GPR:$base, GPR:$offset)>;
+}
 
 def : Pat<(i32 (sextloadi8 AddrRegImm:$addr)), (LB AddrRegImm:$addr)>;
 def : Pat<(i32 (zextloadi8 AddrRegImm:$addr)), (LBU AddrRegImm:$addr)>;

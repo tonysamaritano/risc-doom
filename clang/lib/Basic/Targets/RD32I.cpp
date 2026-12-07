@@ -12,11 +12,33 @@
 using namespace clang;
 using namespace clang::targets;
 
+#define GET_BUILTIN_STR_TABLE
+#include "clang/Basic/BuiltinsRD32I.inc"
+#undef GET_BUILTIN_STR_TABLE
+
+static constexpr Builtin::Info BuiltinInfos[] = {
+#define GET_BUILTIN_INFOS
+#include "clang/Basic/BuiltinsRD32I.inc"
+#undef GET_BUILTIN_INFOS
+};
+
 void RD32ITargetInfo::getTargetDefines(const LangOptions &,
                                        MacroBuilder &Builder) const {
   Builder.defineMacro("__rd32i__");
-  if (getTargetOpts().FeatureMap.lookup("m"))
+  const auto &Features = getTargetOpts().FeatureMap;
+  if (Features.lookup("m"))
     Builder.defineMacro("__rd32im__");
+  if (Features.lookup("dfix"))
+    Builder.defineMacro("__rd32i_dfix__");
+  if (Features.lookup("dspot"))
+    Builder.defineMacro("__rd32i_dspot__");
+  if (Features.lookup("dlbux"))
+    Builder.defineMacro("__rd32i_dlbux__");
+}
+
+llvm::SmallVector<Builtin::InfosShard>
+RD32ITargetInfo::getTargetBuiltins() const {
+  return {{&BuiltinStrings, BuiltinInfos}};
 }
 
 ArrayRef<const char *> RD32ITargetInfo::getGCCRegNames() const {

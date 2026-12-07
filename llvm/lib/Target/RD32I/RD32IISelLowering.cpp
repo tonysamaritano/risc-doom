@@ -21,6 +21,7 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/IntrinsicsRD32I.h"
 #include "llvm/Support/ErrorHandling.h"
 #include <utility>
 
@@ -43,6 +44,8 @@ RD32ITargetLowering::RD32ITargetLowering(const RD32ITargetMachine &TM,
   setMinStackArgumentAlignment(Align(4));
   setOperationAction(ISD::SELECT_CC, MVT::i32, Expand);
   setOperationAction(ISD::SELECT, MVT::i32, Custom);
+  if (STI.hasDFix())
+    setTargetDAGCombine(ISD::TRUNCATE);
   if (STI.hasM()) {
     setOperationAction(ISD::MUL, MVT::i64, Custom);
   } else {
@@ -63,6 +66,39 @@ RD32ITargetLowering::RD32ITargetLowering(const RD32ITargetMachine &TM,
   setStackPointerRegisterToSaveRestore(RD32I::R2);
   setMinFunctionAlignment(Align(4));
   setPrefFunctionAlignment(Align(4));
+}
+
+SDValue RD32ITargetLowering::PerformDAGCombine(SDNode *N,
+                                              DAGCombinerInfo &DCI) const {
+  if (N->getOpcode() != ISD::TRUNCATE || N->getValueType(0) != MVT::i32 ||
+      !DCI.isBeforeLegalize())
+    return SDValue();
+
+  SDValue Shifted = N->getOperand(0);
+  if (Shifted.getValueType() != MVT::i64 ||
+      (Shifted.getOpcode() != ISD::SRA && Shifted.getOpcode() != ISD::SRL))
+    return SDValue();
+
+  SDValue Product = Shifted.getOperand(0);
+  auto *ShiftAmount = dyn_cast<ConstantSDNode>(Shifted.getOperand(1));
+  if (Product.getOpcode() != ISD::MUL || !ShiftAmount ||
+      ShiftAmount->getZExtValue() != 16)
+    return SDValue();
+
+  SDValue LHS = Product.getOperand(0);
+  SDValue RHS = Product.getOperand(1);
+  SelectionDAG &DAG = DCI.DAG;
+  if (DAG.ComputeMaxSignificantBits(LHS) > 32 ||
+      DAG.ComputeMaxSignificantBits(RHS) > 32)
+    return SDValue();
+
+  // Both operands fit in signed 32 bits. Shifting either way leaves the
+  // product's bits 47:16 in the low result word.
+  SDLoc DL(N);
+  return DAG.getNode(ISD::INTRINSIC_WO_CHAIN, DL, MVT::i32,
+                     DAG.getConstant(Intrinsic::rd32i_d_fixmul, DL, MVT::i32),
+                     DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, LHS),
+                     DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, RHS));
 }
 
 void RD32ITargetLowering::ReplaceNodeResults(

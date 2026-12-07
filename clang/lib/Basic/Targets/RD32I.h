@@ -29,15 +29,14 @@ public:
                         MacroBuilder &Builder) const override;
 
   bool isValidFeatureName(StringRef Feature) const override {
-    return Feature == "m";
+    return Feature == "m" || Feature == "dfix" || Feature == "dspot" ||
+           Feature == "dlbux";
   }
 
   ArrayRef<const char *> getGCCRegNames() const override;
   ArrayRef<GCCRegAlias> getGCCRegAliases() const override;
 
-  llvm::SmallVector<Builtin::InfosShard> getTargetBuiltins() const override {
-    return {};
-  }
+  llvm::SmallVector<Builtin::InfosShard> getTargetBuiltins() const override;
 
   BuiltinVaListKind getBuiltinVaListKind() const override {
     return TargetInfo::VoidPtrBuiltinVaList;

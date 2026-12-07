@@ -864,13 +864,28 @@ void tools::getTargetFeatures(const Driver &D, const llvm::Triple &Triple,
   case llvm::Triple::rd32i:
     if (const Arg *A = Args.getLastArg(options::OPT_march_EQ)) {
       StringRef Arch = A->getValue();
-      if (Arch == "rd32im")
+      SmallVector<StringRef, 4> Parts;
+      Arch.split(Parts, '+');
+      StringRef Base = Parts.front();
+      if (Base == "rd32im" || Base == "rd32imd")
         Features.push_back("+m");
-      else if (Arch == "rd32i")
+      else if (Base == "rd32i")
         Features.push_back("-m");
       else
         D.Diag(diag::err_drv_unsupported_option_argument)
             << A->getSpelling() << Arch;
+      if (Base == "rd32imd") {
+        Features.push_back("+dfix");
+        Features.push_back("+dspot");
+        Features.push_back("+dlbux");
+      }
+      for (StringRef Extension : ArrayRef(Parts).drop_front()) {
+        if (Extension == "dfix" || Extension == "dspot" || Extension == "dlbux")
+          Features.push_back(Args.MakeArgString("+" + Extension));
+        else
+          D.Diag(diag::err_drv_unsupported_option_argument)
+              << A->getSpelling() << Arch;
+      }
     }
     break;
   case llvm::Triple::mips:
