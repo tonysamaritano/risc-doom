@@ -30,6 +30,12 @@ public:
   explicit RD32ITargetLowering(const RD32ITargetMachine &TM,
                                const RD32ISubtarget &STI);
 
+  // The Booth multiplier blocks issue. Prefer SelectionDAG's short
+  // shift/add sequences when the word-sized constant admits one.
+  bool decomposeMulByConstant(LLVMContext &, EVT VT, SDValue) const override {
+    return VT == MVT::i32;
+  }
+
   SDValue LowerOperation(SDValue Op, SelectionDAG &DAG) const override;
 
   SDValue PerformDAGCombine(SDNode *N, DAGCombinerInfo &DCI) const override;
