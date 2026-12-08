@@ -11,6 +11,9 @@
 #include "RD32IMachineFunctionInfo.h"
 #include "TargetInfo/RD32ITargetInfo.h"
 #include "llvm/ADT/Twine.h"
+#include "llvm/Analysis/LoopInfo.h"
+#include "llvm/Analysis/ScalarEvolutionExpressions.h"
+#include "llvm/CodeGen/BasicTTIImpl.h"
 #include "llvm/CodeGen/TargetLoweringObjectFileImpl.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/Function.h"
@@ -41,6 +44,71 @@ RD32ITargetMachine::RD32ITargetMachine(const Target &T, const Triple &TT,
 }
 
 RD32ITargetMachine::~RD32ITargetMachine() = default;
+
+namespace {
+class RD32ITTI final : public BasicTTIImpl {
+public:
+  using BasicTTIImpl::BasicTTIImpl;
+
+  void getUnrollingPreferences(Loop *L, ScalarEvolution &SE,
+                               TargetTransformInfo::UnrollingPreferences &UP,
+                               OptimizationRemarkEmitter *ORE) const override {
+    BasicTTIImpl::getUnrollingPreferences(L, SE, UP, ORE);
+    const Function *F = L->getHeader()->getParent();
+    if (F->hasOptSize() || F->hasFnAttribute(Attribute::Cold) ||
+        L->getNumBlocks() != 1)
+      return;
+
+    // Only spend code size on an indexed load whose address uses another
+    // load from this iteration. Independent iterations can hide that use.
+    bool HasDependentLoad = false;
+    bool WritesAdjacentBytes = false;
+    for (Instruction &I : *L->getHeader()) {
+      if (auto *Store = dyn_cast<StoreInst>(&I)) {
+        if (!Store->isSimple())
+          return;
+        if (Store->getValueOperand()->getType()->isIntegerTy(8)) {
+          const auto *Addr =
+              dyn_cast<SCEVAddRecExpr>(SE.getSCEV(Store->getPointerOperand()));
+          WritesAdjacentBytes |= Addr && Addr->getLoop() == L &&
+                                 Addr->getStepRecurrence(SE)->isOne();
+        }
+      }
+      if (auto *Call = dyn_cast<CallBase>(&I)) {
+        const Function *Callee = Call->getCalledFunction();
+        if (!Callee || !Callee->isIntrinsic() || !Callee->doesNotAccessMemory())
+          return;
+      }
+      if (const auto *Load = dyn_cast<LoadInst>(&I)) {
+        if (!Load->isSimple())
+          return;
+        if (const auto *GEP =
+                dyn_cast<GetElementPtrInst>(Load->getPointerOperand()))
+          for (const auto &Index : GEP->indices()) {
+            const Value *V = Index.get();
+            if (const auto *Cast = dyn_cast<CastInst>(V))
+              V = Cast->getOperand(0);
+            if (const auto *Source = dyn_cast<LoadInst>(V))
+              HasDependentLoad |= Source->getParent() == L->getHeader();
+          }
+      }
+    }
+    if (!HasDependentLoad)
+      return;
+    UP.Partial = true;
+    UP.Runtime = true;
+    // Larger groups paid off for consecutive byte stores; strided stores
+    // favored smaller groups. Let LLVM reduce the factor for expensive bodies.
+    UP.DefaultUnrollRuntimeCount = WritesAdjacentBytes ? 8 : 4;
+    UP.PartialThreshold = 96;
+  }
+};
+} // namespace
+
+TargetTransformInfo
+RD32ITargetMachine::getTargetTransformInfo(const Function &F) const {
+  return TargetTransformInfo(std::make_unique<RD32ITTI>(this, F));
+}
 
 const RD32ISubtarget *
 RD32ITargetMachine::getSubtargetImpl(const Function &F) const {

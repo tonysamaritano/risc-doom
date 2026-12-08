@@ -23,7 +23,8 @@ define i32 @call_fixed_stack(ptr %base, i32 %index) {
 ; O0: addi [[BASE:r[0-9]+]], r2, 0
 ; O0-DAG: sw r3, 0([[BASE]])
 ; O0-DAG: sw r{{[0-9]+}}, 4([[BASE]])
-; O2-DAG: sw r3, 0(r2)
+; O2-DAG: addi [[BASE:r[0-9]+]], r3, 0
+; O2-DAG: sw [[BASE]], 0(r2)
 ; O2-DAG: sw r4, 4(r2)
 ; CHECK: jal r1, fixed_stack
 ; CHECK: lw r1, 12(r2)
@@ -62,10 +63,12 @@ define i32 @reg_to_stack(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e, i32 %f,
 
 define i32 @call_variadic_stack(i32 %first, ptr %second) {
 ; CHECK-LABEL: call_variadic_stack:
-; CHECK: addi r10, r3, 0
+; O2-DAG: addi [[SECOND:r[0-9]+]], r4, 0
+; O2-DAG: addi r10, r3, 0
+; O0: addi r10, r3, 0
 ; O0-NEXT: addi [[VARBASE:r[0-9]+]], r2, 0
 ; O0-NEXT: sw r4, 0([[VARBASE]])
-; O2-NEXT: sw r4, 0(r2)
+; O2: sw [[SECOND]], 0(r2)
 ; CHECK: jal r1, reg_to_stack
   %value = notail call i32 (i32, i32, i32, i32, i32, i32, i32, ...)
       @reg_to_stack(i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7,

@@ -9,11 +9,12 @@ define i64 @read_wide_vararg(ptr %result, i32 %a, i32 %b, i32 %c, i32 %d,
                             i32 %e, i32 %f, ...) {
 ; CHECK-LABEL: read_wide_vararg:
 ; CHECK: addi r2, r2, -[[#FRAME:]]
+; CHECK-DAG: addi [[RESULT:r[0-9]+]], r3, 0
 ; CHECK-DAG: sw r10, [[#FRAME - 4]](r2)
 ; CHECK-DAG: lw r4, [[#FRAME]](r2)
 ; CHECK-DAG: lw [[NEXT:r[0-9]+]], [[#FRAME + 4]](r2)
-; CHECK: sw [[NEXT]], 0(r3)
-; CHECK: addi r3, r10, 0
+; CHECK-DAG: sw [[NEXT]], 0([[RESULT]])
+; CHECK-DAG: addi r3, r10, 0
   %args = alloca ptr, align 4
   call void @llvm.va_start.p0(ptr %args)
   %value = va_arg ptr %args, i64
@@ -26,7 +27,8 @@ define i64 @read_wide_vararg(ptr %result, i32 %a, i32 %b, i32 %c, i32 %d,
 define i64 @call_wide_vararg(ptr %result, i64 %value, i32 %following) {
 ; CHECK-LABEL: call_wide_vararg:
 ; CHECK-DAG: addi r10, r4, 0
-; CHECK-DAG: sw r5, 0(r2)
+; CHECK-DAG: addi [[HIGH:r[0-9]+]], r5, 0
+; CHECK-DAG: sw [[HIGH]], 0(r2)
 ; CHECK-DAG: sw r6, 4(r2)
 ; CHECK: jal r1, read_wide_vararg
   %returned = notail call i64 (ptr, i32, i32, i32, i32, i32, i32, ...)

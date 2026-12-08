@@ -95,6 +95,7 @@ def AddrRegReg : PatFrag<(ops node:$base, node:$offset),
 
 class RD32IInst<dag outs, dag ins, string asmstr> : Instruction {
   let Namespace = "RD32I";
+  let SchedRW = [WriteRDALU];
   let OutOperandList = outs;
   let InOperandList = ins;
   let AsmString = asmstr;
@@ -148,22 +149,28 @@ class RD32IMRegALU<bits<3> op, string mnemonic, SDNode node,
   let Pattern = [(set GPR:$rd, (node GPR:$rs1, GPR:$rs2))];
 }
 
-def MUL    : RD32IMRegALU<0, "mul", mul, 1>;
-def MULH   : RD32IMRegALU<1, "mulh", mulhs, 1>;
-def MULHSU : RD32IMRegALU<2, "mulhsu", rd32i_mulhsu>;
-def MULHU  : RD32IMRegALU<3, "mulhu", mulhu, 1>;
-def DIV    : RD32IMRegALU<4, "div", sdiv>;
-def DIVU   : RD32IMRegALU<5, "divu", udiv>;
-def REM    : RD32IMRegALU<6, "rem", srem>;
-def REMU   : RD32IMRegALU<7, "remu", urem>;
+let SchedRW = [WriteRDMul] in {
+  def MUL    : RD32IMRegALU<0, "mul", mul, 1>;
+  def MULH   : RD32IMRegALU<1, "mulh", mulhs, 1>;
+  def MULHSU : RD32IMRegALU<2, "mulhsu", rd32i_mulhsu>;
+  def MULHU  : RD32IMRegALU<3, "mulhu", mulhu, 1>;
+}
+let SchedRW = [WriteRDDiv] in {
+  def DIV    : RD32IMRegALU<4, "div", sdiv>;
+  def DIVU   : RD32IMRegALU<5, "divu", udiv>;
+  def REM    : RD32IMRegALU<6, "rem", srem>;
+  def REMU   : RD32IMRegALU<7, "remu", urem>;
+}
 
 def D_FIXMUL : RD32IRegALU<0, 0, "d.fixmul", 49> {
+  let SchedRW = [WriteRDMul];
   let Predicates = [HasDFix];
   let isCommutable = 1;
   let Pattern = [(set GPR:$rd, (int_rd32i_d_fixmul GPR:$rs1, GPR:$rs2))];
 }
 
 def D_FIXDIV : RD32IRegALU<0, 1, "d.fixdiv", 49> {
+  let SchedRW = [WriteRDDiv];
   let Predicates = [HasDFix];
   let Pattern = [(set GPR:$rd, (int_rd32i_d_fixdiv GPR:$rs1, GPR:$rs2))];
 }
@@ -187,6 +194,7 @@ def : Pat<(or (and (srl GPR:$rs1, 4), 4032), (srl GPR:$rs1, 26)),
 def D_LBUX : RD32IRegALU<0, 3, "d.lbux", 49> {
   let Predicates = [HasDLbux];
   let mayLoad = 1;
+  let SchedRW = [WriteRDLoad];
   let isCommutable = 1;
   let Pattern = [(set GPR:$rd, (int_rd32i_d_lbux GPR:$rs1, GPR:$rs2))];
 }
@@ -263,6 +271,7 @@ class RD32ILoad<bits<3> op, string mnemonic>
     : RD32IRegImm<4, op, (ins (Mem $rs1, $imm):$mem),
                   mnemonic#"\t$rd, $mem"> {
   let mayLoad = 1;
+  let SchedRW = [WriteRDLoad];
 }
 
 def LB  : RD32ILoad<0, "lb">;
@@ -287,6 +296,7 @@ class RD32IStore<bits<3> op, string mnemonic>
     : RD32ISplitImm<5, op, (ins GPR:$rs2, (Mem $rs1, $imm):$mem),
                     mnemonic#"\t$rs2, $mem"> {
   let mayStore = 1;
+  let SchedRW = [WriteRDStore];
 }
 
 def SB : RD32IStore<0, "sb">;

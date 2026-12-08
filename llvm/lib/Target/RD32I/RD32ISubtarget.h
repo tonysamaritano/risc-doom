@@ -44,6 +44,8 @@ public:
   bool GETTER() const { return ATTRIBUTE; }
 #include "RD32IGenSubtargetInfo.inc"
 
+  bool enableMachineScheduler() const override { return true; }
+
   const RD32IRegisterInfo *getRegisterInfo() const override { return &RegInfo; }
   const RD32IInstrInfo *getInstrInfo() const override { return &InstrInfo; }
   const RD32IFrameLowering *getFrameLowering() const override {
